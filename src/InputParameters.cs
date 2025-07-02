@@ -33,7 +33,9 @@ namespace Landis.Extension.Scrapple
         double AccidentalFireIgnitionBinomialB0 { get; set; }
         double AccidentalFireIgnitionBinomialB1 { get; set; }
         double MaxFineFuels { get; set; }
+        double MaxCoarseFuels { get; set; }
         int MaxLadderFuels { get; set; }
+        int CanMinFireIntensity { get; set; }
         List<IDynamicIgnitionMap> DynamicRxIgnitionMaps { get; }
         List<IDynamicIgnitionMap> DynamicLightningIgnitionMaps { get; }
         List<IDynamicIgnitionMap> DynamicAccidentalIgnitionMaps { get; }
@@ -122,7 +124,9 @@ namespace Landis.Extension.Scrapple
         private double accidentalFireIgnitionBinomialB0;
         private double accidentalFireIgnitionBinomialB1;
         private double maxFineFuels;
+        private double maxCoarseFuels;
         private int maxLadderFuels;
+        private int canMinFireIntensity;
 
         private double maxRxWindSpeed;
         private double maxRxFireWeatherIndex;
@@ -446,6 +450,18 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
+        public double MaxCoarseFuels
+        {
+            get
+            {
+                return maxCoarseFuels;
+            }
+            set
+            {
+                maxCoarseFuels = value;
+            }
+        }
+        //---------------------------------------------------------------------
         public int MaxLadderFuels
         {
             get
@@ -458,6 +474,18 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
+        public int CanMinFireIntensity
+        {
+            get
+            {
+                return canMinFireIntensity;
+            }
+            set
+            {
+                canMinFireIntensity = value;
+            }
+        }
+      //---------------------------------------------------------------------
         public double RxMaxWindSpeed
         {
             get

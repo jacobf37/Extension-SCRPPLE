@@ -22,6 +22,7 @@ namespace Landis.Extension.Scrapple
         private static ISiteVar<double> clay;
         private static ISiteVar<ISiteCohorts> cohorts;
         private static ISiteVar<double> fineFuels;
+        private static ISiteVar<double> coarseFuels;
         private static ISiteVar<int> ladderFuels;
         private static ISiteVar<Pool> tempFineFuels;
         private static ISiteVar<int> specialDeadWood;  // potential snags, specifically
@@ -40,6 +41,9 @@ namespace Landis.Extension.Scrapple
         public static ISiteVar<double> ClimaticWaterDeficit;
         public static ISiteVar<double> PotentialEvapotranspiration;
         public static ISiteVar<int> DNBR;
+
+        private static ISiteVar<bool> crownFire;
+        private static ISiteVar<int> treeFuels;
 
         //---------------------------------------------------------------------
 
@@ -74,6 +78,8 @@ namespace Landis.Extension.Scrapple
             EventID = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
             RxZones = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
 
+            crownFire = PlugIn.ModelCore.Landscape.NewSiteVar<bool>();
+
             SmolderConsumption = PlugIn.ModelCore.GetSiteVar<double>("Succession.SmolderConsumption");
             FlamingConsumption = PlugIn.ModelCore.GetSiteVar<double>("Succession.FlamingConsumption");
             ClimaticWaterDeficit = PlugIn.ModelCore.GetSiteVar<double>("Succession.CWD");
@@ -92,6 +98,7 @@ namespace Landis.Extension.Scrapple
         public static void InitializeDisturbances()
         {
             fineFuels = PlugIn.ModelCore.GetSiteVar<double>("Succession.FineFuels");
+            coarseFuels = PlugIn.ModelCore.GetSiteVar<double>("Succession.CoarseFuels"); // JS: Link to DS site var name. Current assumption is that this variable includes only coarse fuel biomass that will contribute to siteMortality.
 
             // RMS:  I'm not positive this will work, but the idea is for fine fuels to connect to NECN (.FineFuels) or PnET (.Litter)
             if (fineFuels == null)
@@ -103,9 +110,11 @@ namespace Landis.Extension.Scrapple
 
 
             LadderFuels = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
+            TreeFuels = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
 
             foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
                 SiteVars.LadderFuels[site] = 0;
+                SiteVars.TreeFuels[site] = 0;
 
         }
 
@@ -179,6 +188,18 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
+        public static ISiteVar<double> CoarseFuels
+        {
+            get
+            {
+                return coarseFuels;
+            }
+            set
+            {
+                coarseFuels = value;
+            }
+        }
+        //---------------------------------------------------------------------
         public static ISiteVar<int> LadderFuels
         {
             get
@@ -242,7 +263,7 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
-        
+
         public static ISiteVar<ushort> GroundSlope
         {
             get {
@@ -309,6 +330,27 @@ namespace Landis.Extension.Scrapple
                 return cohorts;
             }
         }
+        //---------------------------------------------------------------------
+        public static ISiteVar<bool> CrownFire
+        {
+           get
+           {
+               return crownFire;
+           }
+        }
 
+        //---------------------------------------------------------------------
+        public static ISiteVar<int> TreeFuels
+        {
+           get
+           {
+               return treeFuels;
+           }
+           set
+           {
+               treeFuels = value;
+           }
+        }
+        ////---------------------------------------------------------------------
     }
 }

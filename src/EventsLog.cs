@@ -77,6 +77,9 @@ namespace Landis.Extension.Scrapple
         [DataFieldAttribute(Desc = "Mean Fine Fuels ")]
         public double MeanFineFuels { set; get; }
 
+        [DataFieldAttribute(Desc = "Mean Coarse Fuels ")]
+        public double MeanCoarseFuels { set; get; }
+
         [DataFieldAttribute(Desc = "Mean Ladder Fuels ")]
         public double MeanLadderFuels { set; get; }
 

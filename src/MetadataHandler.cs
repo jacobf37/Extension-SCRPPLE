@@ -13,7 +13,7 @@ namespace Landis.Extension.Scrapple
 {
     public static class MetadataHandler
     {
-        
+
         public static ExtensionMetadata Extension {get; set;}
 
         public static void InitializeMetadata(int Timestep, ICore mCore)
@@ -26,12 +26,12 @@ namespace Landis.Extension.Scrapple
 
             Extension = new ExtensionMetadata(mCore){
                 Name = PlugIn.ExtensionName,
-                TimeInterval = Timestep, 
+                TimeInterval = Timestep,
                 ScenarioReplicationMetadata = scenRep
             };
 
             //---------------------------------------
-            //          table outputs:   
+            //          table outputs:
             //---------------------------------------
 
             PlugIn.ignitionsLog = new MetadataTable<IgnitionsLog>("scrapple-ignitions-log.csv");
@@ -70,8 +70,8 @@ namespace Landis.Extension.Scrapple
             tblSummaryOut_events.RetriveFields(typeof(SummaryLog));
             Extension.OutputMetadatas.Add(tblSummaryOut_events);
 
-            //---------------------------------------            
-            //          map outputs:         
+            //---------------------------------------
+            //          map outputs:
             //---------------------------------------
             string[] paths = { @"social-climate-fire", "fire-intensity-{timestep}.img" };
             OutputMetadata mapOut_Intensity = new OutputMetadata()
@@ -156,6 +156,18 @@ namespace Landis.Extension.Scrapple
                 Visualize = true,
             };
             Extension.OutputMetadatas.Add(mapOut_fineFuels);
+
+            string[] paths8 = { @"social-climate-fire", "coarse-fuels-{timestep}.img" };
+            OutputMetadata mapOut_coarseFuels = new OutputMetadata()
+            {
+                Type = OutputType.Map,
+                Name = "CoarseFuels",
+                FilePath = Path.Combine(paths8),
+                Map_DataType = MapDataType.Continuous,
+                Map_Unit = FieldUnits.g_C_m2,
+                Visualize = true,
+            };
+            Extension.OutputMetadatas.Add(mapOut_CoarseFuels);
 
             //---------------------------------------
             MetadataProvider mp = new MetadataProvider(Extension);
