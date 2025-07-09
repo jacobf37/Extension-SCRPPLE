@@ -322,7 +322,7 @@ namespace Landis.Extension.Scrapple
             ReadVar(maxLF);
             parameters.MaxLadderFuels = maxLF.Value;
 
-            InputVar<int> minCFI = new InputVar<int>("MinumumCanFireIntensity");
+            InputVar<int> minCFI = new InputVar<int>("MinimumCanFireIntensity");
             ReadVar(minCFI);
             parameters.CanMinFireIntensity = minCFI.Value;
 

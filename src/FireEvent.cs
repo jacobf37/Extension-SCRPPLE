@@ -633,6 +633,7 @@ namespace Landis.Extension.Scrapple
 
             //JS: Added an optional additive coarse fuels effect. Determined by spreadB4 parameter.
             double Pspread = Math.Pow(Math.E, -1.0 * (spreadB0 + (spreadB1 * fireWeatherIndex) + (spreadB2 * fineFuelPercent) + (spreadB3 * effectiveWindSpeed) + (spreadB4 * coarseFuelPercent)));
+
             Pspread = 1.0 / (1.0 + Pspread);
 
             //The distance weight accounts for the longer centroid distance between diagonal spread

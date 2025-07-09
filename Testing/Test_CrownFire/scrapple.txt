@@ -43,7 +43,7 @@ MaximumLadderFuels 1200
 MaximumCoarseFuels 500
 
 >> Minimum intensity at which a crown fire occurs. Set to >=11 to turn off crown fire.
-MinumumCanFireIntensity 11
+MinimumCanFireIntensity 11
 
 >> Prescribed Fire Parameters
 MaximumRxWindSpeed 80.0
