@@ -4,7 +4,7 @@ using Landis.Utilities;
 using System.Collections.Generic;
 using Landis.Core;
 
-namespace Landis.Extension.Scrapple
+namespace Landis.Extension.SocialClimateFire
 {
 
 
@@ -33,9 +33,15 @@ namespace Landis.Extension.Scrapple
         double AccidentalFireIgnitionBinomialB0 { get; set; }
         double AccidentalFireIgnitionBinomialB1 { get; set; }
         double MaxFineFuels { get; set; }
+
+        //  Density Succession additions (all optional; the defaults turn them off)
         double MaxCoarseFuels { get; set; }
-        int MaxLadderFuels { get; set; }
+        double MaxLadderFuels { get; set; }
         int CanMinFireIntensity { get; set; }
+        double SpreadProbabilityB4 { get; set; }
+        string SiteMortalityLink { get; set; }
+        double SiteMortalityB7 { get; set; }
+        double SiteMortalityB8 { get; set; }
         List<IDynamicIgnitionMap> DynamicRxIgnitionMaps { get; }
         List<IDynamicIgnitionMap> DynamicLightningIgnitionMaps { get; }
         List<IDynamicIgnitionMap> DynamicAccidentalIgnitionMaps { get; }
@@ -53,6 +59,7 @@ namespace Landis.Extension.Scrapple
         int RxLastDayFire { get; set; }
         int RxTargetSize { get; set; }
         string RxZonesMap { get; set; }
+        int BurningSitesThreshold { get; set; }
 
         double MaximumSpreadAreaB0 { get; set; }
         double MaximumSpreadAreaB1 { get; set; }
@@ -63,7 +70,6 @@ namespace Landis.Extension.Scrapple
         double SpreadProbabilityB2 { get; set; }
         double SpreadProbabilityB3 { get; set; }
 
-        string SiteMortalityLink { get; set; }
         double SiteMortalityB0 { get; set; }
         double SiteMortalityB1 { get; set; }
         double SiteMortalityB2 { get; set; }
@@ -71,7 +77,6 @@ namespace Landis.Extension.Scrapple
         double SiteMortalityB4 { get; set; }
         double SiteMortalityB5 { get; set; }
         double SiteMortalityB6 { get; set; }
-        double SiteMortalityB7 { get; set; }
         double CohortMortalityB0 { get; set; }
         double CohortMortalityB1 { get; set; }
         double CohortMortalityB2 { get; set; }
@@ -80,16 +85,16 @@ namespace Landis.Extension.Scrapple
         int SuppressionMaxWindSpeed { get; set; }
         Dictionary<int, ISuppressionTable> SuppressionFWI_Table { get; }
         List<ISpecies> LadderFuelSpeciesList { get; }
-        List<IDeadWood> DeadWoodList { get; }
+        List<IDeadWood> StandingDeadWoodList { get; }
 
         double TimeZeroPET { get; set; }
         double TimeZeroCWD { get; set; }
 
-
+        bool WriteDNBRPredictorMaps { get; set; }  // boolean input (Y or N)
     }
 }
 
-namespace Landis.Extension.Scrapple
+namespace Landis.Extension.SocialClimateFire
 {
     /// <summary>
     /// Parameters for the plug-in.
@@ -124,9 +129,6 @@ namespace Landis.Extension.Scrapple
         private double accidentalFireIgnitionBinomialB0;
         private double accidentalFireIgnitionBinomialB1;
         private double maxFineFuels;
-        private double maxCoarseFuels;
-        private int maxLadderFuels;
-        private int canMinFireIntensity;
 
         private double maxRxWindSpeed;
         private double maxRxFireWeatherIndex;
@@ -140,6 +142,7 @@ namespace Landis.Extension.Scrapple
         private int lastDayRx;
         private int targetRxSize;
         private string rxZoneMap;
+        private int burningSitesThreshold;
 
         private double maximumSpreadAreaB0;
         private double maximumSpreadAreaB1;
@@ -150,7 +153,6 @@ namespace Landis.Extension.Scrapple
         private double spreadProbabilityB2;
         private double spreadProbabilityB3;
 
-        private string siteMortalityLink;
         private double siteMortalityB0;
         private double siteMortalityB1;
         private double siteMortalityB2;
@@ -158,7 +160,6 @@ namespace Landis.Extension.Scrapple
         private double siteMortalityB4;
         private double siteMortalityB5;
         private double siteMortalityB6;
-        private double siteMortalityB7;
 
         private double cohortMortalityB0;
         private double cohortMortalityB1;
@@ -174,10 +175,8 @@ namespace Landis.Extension.Scrapple
         private double timeZeroPET;
         private double timeZeroCWD;
 
-
-
-
-
+        private bool writeDNBRPredictorMaps;
+        private bool writeSpecialMaps;
         //---------------------------------------------------------------------
 
         /// <summary>
@@ -185,13 +184,15 @@ namespace Landis.Extension.Scrapple
         /// </summary>
         public int Timestep
         {
-            get {
+            get
+            {
                 return timestep;
             }
-            set {
-                    if (value < 0)
-                        throw new InputValueException(value.ToString(),
-                                                      "Value must be = or > 0.");
+            set
+            {
+                if (value < 0)
+                    throw new InputValueException(value.ToString(),
+                                                  "Value must be = or > 0.");
                 timestep = value;
             }
         }
@@ -438,6 +439,23 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
+        //---------------------------------------------------------------------
+        /// <summary>Coarse fuels (g m-2) at which the coarse fuel fraction reaches 1.0.</summary>
+        public double MaxCoarseFuels { get; set; } = 0.0;  // 0 = not given: no coarse fuel effect
+        /// <summary>Cap (g m-2) on ladder fuels and on tree fuels in crown fires.</summary>
+        public double MaxLadderFuels { get; set; } = double.MaxValue;
+        /// <summary>Lowest site intensity (1-10) that makes a crown fire; 11 = no crown fires.</summary>
+        public int CanMinFireIntensity { get; set; } = 11;
+        /// <summary>Spread coefficient for the coarse fuel fraction.</summary>
+        public double SpreadProbabilityB4 { get; set; } = 0.0;
+        /// <summary>Link function of the site mortality model: inverse, identity or log.</summary>
+        public string SiteMortalityLink { get; set; } = "inverse";
+        /// <summary>Site mortality coefficient for the fire weather index.</summary>
+        public double SiteMortalityB7 { get; set; } = 0.0;
+        /// <summary>Site mortality coefficient for the coarse fuel fraction.</summary>
+        public double SiteMortalityB8 { get; set; } = 0.0;
+
+        //---------------------------------------------------------------------
         public double MaxFineFuels
         {
             get
@@ -450,42 +468,6 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
-        public double MaxCoarseFuels
-        {
-            get
-            {
-                return maxCoarseFuels;
-            }
-            set
-            {
-                maxCoarseFuels = value;
-            }
-        }
-        //---------------------------------------------------------------------
-        public int MaxLadderFuels
-        {
-            get
-            {
-                return maxLadderFuels;
-            }
-            set
-            {
-                maxLadderFuels = value;
-            }
-        }
-        //---------------------------------------------------------------------
-        public int CanMinFireIntensity
-        {
-            get
-            {
-                return canMinFireIntensity;
-            }
-            set
-            {
-                canMinFireIntensity = value;
-            }
-        }
-      //---------------------------------------------------------------------
         public double RxMaxWindSpeed
         {
             get
@@ -715,12 +697,6 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
-        public string SiteMortalityLink
-        {
-            get { return siteMortalityLink;}
-            set { siteMortalityLink = value;}
-        }
-//---------------------------------------------------------------------
         public double SiteMortalityB0
         {
             get { return siteMortalityB0;}
@@ -787,18 +763,6 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
-        public double SiteMortalityB7
-        {
-            get
-            {
-                return siteMortalityB7;
-            }
-            set
-            {
-                siteMortalityB7 = value;
-            }
-        }
-        //---------------------------------------------------------------------
         public double CohortMortalityB0
         {
             get { return cohortMortalityB0; }
@@ -829,6 +793,19 @@ namespace Landis.Extension.Scrapple
             }
         }
 
+        //---------------------------------------------------------------------
+        public int BurningSitesThreshold
+        {
+            get
+            {
+                return burningSitesThreshold;
+            }
+            set
+            {
+                burningSitesThreshold = value;
+            }
+        }
+
 
         //---------------------------------------------------------------------
         public int SuppressionMaxWindSpeed
@@ -856,7 +833,7 @@ namespace Landis.Extension.Scrapple
             //}
         }
         //---------------------------------------------------------------------
-        public List<IDeadWood> DeadWoodList
+        public List<IDeadWood> StandingDeadWoodList
         {
             get
             {
@@ -876,9 +853,20 @@ namespace Landis.Extension.Scrapple
             set { timeZeroCWD = value; }
         }
 
-
-
         //---------------------------------------------------------------------
+
+        public bool WriteDNBRPredictorMaps
+        {
+            get { return writeDNBRPredictorMaps; }
+            set { writeDNBRPredictorMaps = value; }
+        }
+
+        public bool WriteSpecialMaps
+        {
+            get { return writeSpecialMaps; }
+            set { writeSpecialMaps = value; }
+        }
+
 
         public InputParameters(ISpeciesDataset speciesDataset)
         {

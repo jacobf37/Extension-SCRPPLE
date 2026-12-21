@@ -1,16 +1,14 @@
 //  Authors:  Robert M. Scheller, Alec Kretchun, Vincent Schuster
 
-using Landis.Library.DensityCohorts;
+using Landis.Library.UniversalCohorts;
 using Landis.SpatialModeling;
 using Landis.Core;
 using Landis.Library.Climate;
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Linq;
 
-namespace Landis.Extension.Scrapple
+namespace Landis.Extension.SocialClimateFire
 {
 
     public enum IgnitionType : int
@@ -40,12 +38,12 @@ namespace Landis.Extension.Scrapple
         public int AvailableCohorts;
         public double InitiationFireWeatherIndex;
         public IgnitionType IgnitionType;
-        AnnualClimate_Daily annualWeatherData;
+        AnnualClimate annualWeatherData;
         public int NumberOfDays;
         public int IgnitionDay;
         public double MeanIntensity;
         public double MeanPET;
-        public double MeanWD;
+        public double MeanWaterDeficit;
         public double MeanClay;
         public double MeanFineFuels;
         public double MeanCoarseFuels;
@@ -59,13 +57,9 @@ namespace Landis.Extension.Scrapple
         public double MeanFWI;
         public double TotalBiomassMortality;
         public ActiveSite currentSite;
-        //public int NumberCellsSeverity1;
-        //public int NumberCellsSeverity2;
-        //public int NumberCellsSeverity3;
-        //public int NumberCellsSeverity4;
-        //public int NumberCellsSeverity5;
         public int TotalSitesBurned;
         public int MaxSpreadArea;
+        public int BurningSitesThreshold;
 
         //public Dictionary<int, int> spreadArea;
 
@@ -109,8 +103,7 @@ namespace Landis.Extension.Scrapple
             this.IgnitionType = ignitionType;
             IEcoregion ecoregion = PlugIn.ModelCore.Ecoregion[initiationSite];
 
-            int actualYear = (PlugIn.ModelCore.CurrentTime - 1) + Climate.Future_DailyData.First().Key;
-            this.annualWeatherData = Climate.Future_DailyData[actualYear][ecoregion.Index];
+            this.annualWeatherData = Climate.FutureEcoregionYearClimate[ecoregion.Index][PlugIn.ModelCore.CurrentTime];
             SiteVars.Disturbed[initiationSite] = true;
 
             this.CohortsKilled = 0;
@@ -119,9 +112,8 @@ namespace Landis.Extension.Scrapple
             this.TotalSitesBurned = 0;
             this.InitiationFireWeatherIndex = annualWeatherData.DailyFireWeatherIndex[day];
             this.NumberOfDays = 1;
-            //this.MeanIntensity = 0.0;
             this.MeanPET = 0.0;
-            this.MeanWD = 0.0;
+            this.MeanWaterDeficit = 0.0;
             this.MeanClay = 0.0;
             this.MeanFineFuels = 0.0;
             this.MeanCoarseFuels = 0.0;
@@ -136,7 +128,7 @@ namespace Landis.Extension.Scrapple
             this.TotalBiomassMortality = 0.0;
             this.currentSite = initiationSite;
             this.maxDay = day;
-
+            this.BurningSitesThreshold = PlugIn.Parameters.BurningSitesThreshold;
         }
 
         //---------------------------------------------------------------------
@@ -158,7 +150,7 @@ namespace Landis.Extension.Scrapple
             fireSites.Add(initialSites);
 
             // desitination and source are the same for ignition site
-            fireEvent.Spread(PlugIn.ModelCore.CurrentTime, day);
+            fireEvent.Spread(PlugIn.ModelCore.CurrentTime, day); 
 
             LogEvent(PlugIn.ModelCore.CurrentTime, fireEvent, PlugIn.EventID);
 
@@ -174,7 +166,7 @@ namespace Landis.Extension.Scrapple
             //PlugIn.ModelCore.UI.WriteLine("   Fire spread function...");
             float dailySpreadArea = 0.0f;
             // First, take the first site off the list, ensuring that days are sequential from the beginning.
-            while (fireSites.Count() > 0)
+            while (fireSites.Count() > 0 && day <= PlugIn.DaysPerYear)
             {
                 ActiveSite targetSite = fireSites.First()[0];
                 ActiveSite sourceSite = fireSites.First()[1];
@@ -184,16 +176,15 @@ namespace Landis.Extension.Scrapple
                 try
                 {
 
-                    fireWeatherIndex = Climate.Future_DailyData[PlugIn.ActualYear][ecoregion.Index].DailyFireWeatherIndex[day];
+                    fireWeatherIndex = Climate.FutureEcoregionYearClimate[ecoregion.Index][PlugIn.ModelCore.CurrentTime].DailyFireWeatherIndex[day];
                 }
                 catch
                 {
-                    throw new UninitializedClimateData(string.Format("Fire Weather Index could not be found in Spread().  Year: {0}, Day: {1}, Ecoregion: {2}.", PlugIn.ActualYear, day, ecoregion.Name));
+                    throw new UninitializedClimateData(string.Format("Fire Weather Index could not be found in Spread().  Year: {0}, Day: {1}, Ecoregion: {2}.", PlugIn.CalendarActualYear, day, ecoregion.Name));
                 }
 
                 double effectiveWindSpeed = CalculateEffectiveWindSpeed(targetSite, sourceSite, fireWeatherIndex, day);
 
-                //CalculateIntensity(targetSite, sourceSite);
                 CalculateDNBR(targetSite);
                 fireSites.RemoveAt(0);
 
@@ -201,11 +192,8 @@ namespace Landis.Extension.Scrapple
                 SiteVars.TimeOfLastFire[targetSite] = PlugIn.ModelCore.CurrentTime;
                 dailySpreadArea += PlugIn.ModelCore.CellArea;
 
-                if (day > PlugIn.DaysPerYear)
-                    return;
-
                 // DAY OF FIRE *****************************
-                //      Calculate spread-area-max
+                //      Calculate spread-area-max 
                 if (this.IgnitionType == IgnitionType.Rx)
                 {
                     if ((this.TotalSitesBurned * PlugIn.ModelCore.CellArea) > PlugIn.Parameters.RxTargetSize)
@@ -217,10 +205,8 @@ namespace Landis.Extension.Scrapple
                     (PlugIn.Parameters.MaximumSpreadAreaB1 * fireWeatherIndex) +
                     (PlugIn.Parameters.MaximumSpreadAreaB2 * effectiveWindSpeed));
 
-
-
-                    //PlugIn.ModelCore.UI.WriteLine("   Day={0}, spreadAreaMaxHectares={1}, dailySpreadArea={2}, FWI={3}, WS={4}", day, spreadAreaMaxHectares, dailySpreadArea, fireWeatherIndex, effectiveWindSpeed);
-
+                    if (this.MaxSpreadArea <= 0)
+                        PlugIn.ModelCore.UI.WriteLine("   WARNING:  MaxSpreadArea < 0!  Day={0}, spreadAreaMaxHectares={1}, dailySpreadArea={2}, FWI={3}, WS={4}", day, this.MaxSpreadArea, dailySpreadArea, fireWeatherIndex, effectiveWindSpeed);
 
                     //  if spread-area > spread-area-max, day = day + 1, assuming that spreadAreaMax units are hectares:
                     if (dailySpreadArea > this.MaxSpreadArea)
@@ -241,10 +227,12 @@ namespace Landis.Extension.Scrapple
                 if (day < PlugIn.DaysPerYear)
                 {
                     sourceSite = targetSite;  // the target becomes the source
-                    List<ActiveSite> neighbors = Get4CardinalActiveNeighbors(targetSite);
+                    List<ActiveSite> neighborsCardinal = Get4CardinalActiveNeighbors(targetSite);
+                    List<ActiveSite> allNeighbors = GetAllNeighbors(sourceSite, false);
+                    PlugIn.burningSites.Add(sourceSite);
                     //neighbors.RemoveAll(neighbor => SiteVars.Disturbed[neighbor]);
 
-                    foreach (ActiveSite neighborSite in neighbors)
+                    foreach (ActiveSite neighborSite in neighborsCardinal)
                     {
                         if (CanSpread(neighborSite, sourceSite, day, fireWeatherIndex, effectiveWindSpeed, 1.0))
                         {
@@ -252,12 +240,12 @@ namespace Landis.Extension.Scrapple
                             ActiveSite[] spread = new ActiveSite[] { neighborSite, sourceSite };
                             fireSites.Add(spread);
                             this.TotalSitesSpread++;
+                            PlugIn.burningSites.Add(neighborSite);
                         }
                     }
-                    neighbors = Get4DiagonalNeighbors(targetSite);
-                    //neighbors.RemoveAll(neighbor => SiteVars.Disturbed[neighbor]);
+                    List<ActiveSite> neighborsDiagonal = Get4DiagonalNeighbors(targetSite);
 
-                    foreach (ActiveSite neighborSite in neighbors)
+                    foreach (ActiveSite neighborSite in neighborsDiagonal)
                     {
                         if (CanSpread(neighborSite, sourceSite, day, fireWeatherIndex, effectiveWindSpeed, 0.71))
                         {
@@ -265,8 +253,26 @@ namespace Landis.Extension.Scrapple
                             ActiveSite[] spread = new ActiveSite[] { neighborSite, sourceSite };
                             fireSites.Add(spread);
                             this.TotalSitesSpread++;
+                            PlugIn.burningSites.Add(neighborSite);
                         }
                     }
+
+                    // SPREAD from target to new neighbors based on number of burning neighbors ***********************
+
+                    if (this.BurningSitesThreshold > 0)
+                    {
+                        foreach (var neighborSite in allNeighbors)
+                        {
+                            if (!PlugIn.burningSites.Contains(neighborSite) && BurningNeighborsSpread(neighborSite, PlugIn.burningSites))
+                            {
+                                ActiveSite[] spread = new ActiveSite[] { neighborSite, sourceSite };
+                                fireSites.Add(spread);
+                                this.TotalSitesSpread++;
+                                PlugIn.burningSites.Add(neighborSite);
+                            }
+                        }
+                    }
+
                 }
                 // SPREAD to neighbors ***********************
             }
@@ -274,11 +280,39 @@ namespace Landis.Extension.Scrapple
 
         }
 
+        private List<ActiveSite> GetAllNeighbors(ActiveSite sourceSite, bool ignoreDisturbed)
+        {
+            List<ActiveSite> allNeighbors = Get4CardinalActiveNeighbors(sourceSite, ignoreDisturbed);
+            allNeighbors.AddRange(Get4DiagonalNeighbors(sourceSite, ignoreDisturbed));
+
+            // randomize the neighbors
+            return allNeighbors = allNeighbors.OrderBy(_ => new Random().Next()).ToList();
+        }
+
+        // This function burns sites within the burn perimeter for which more than a user-determined number
+        // of neighbors have also burned.  Added 2026.
+        private bool BurningNeighborsSpread(ActiveSite neighborSite, List<ActiveSite> burningSites)
+        {
+            int burningNeighbors = 0;
+            List<ActiveSite> neighbors = GetAllNeighbors(neighborSite, false);
+            foreach (var site in neighbors)
+            {
+                if (burningSites.Contains(site))
+                {
+                    burningNeighbors++;
+                }
+                if (burningNeighbors >= this.BurningSitesThreshold)
+                {
+                    this.MeanSpreadProbability += 1.0;  // Because this spread is being 'forced', assign a spread probability of 1.0
+                    SiteVars.SpreadProbability[site] = 1.0;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private void CalculateDNBR(ActiveSite site)
         {
-
-            //PlugIn.ModelCore.UI.WriteLine("  Calculate Intensity: {0}.", site);
-
             double fineFuelPercent = 0.0;
             try
             {
@@ -289,124 +323,82 @@ namespace Landis.Extension.Scrapple
                 PlugIn.ModelCore.UI.WriteLine("NOTE: FINE FUELS NOT OPERATIONAL.  DEFAULT IS ZERO.");
             }
 
-            double coarseFuelPercent = 0.0;
-            try
-            {
-                coarseFuelPercent = Math.Min(SiteVars.CoarseFuels[site] / PlugIn.Parameters.MaxCoarseFuels, 1.0);
-            }
-            catch
-            {
-                PlugIn.ModelCore.UI.WriteLine("NOTE: COARSE FUELS NOT OPERATIONAL.  DEFAULT IS ZERO.");
-            }
+            double coarseFuelPercent = CoarseFuelPercent(site);
 
             // LADDER FUELS ************************
-            int ladderFuelBiomass = SiteVars.LadderFuels[site];
-
-            if( SiteVars.CrownFire[site] )
-            {
-               ladderFuelBiomass = SiteVars.TreeFuels[site]; //[JS] Caution: Definition changes if there's a crownfire.
-            }
-
-
+            // Calculated for every site at the start of the year (SiteVars.CalculateLadderAndTreeFuels).
+            double ladderFuelBiomass = SiteVars.LadderFuels[site];
+            if (SiteVars.CrownFire[site])
+                ladderFuelBiomass = SiteVars.TreeFuels[site];  // [JS] Caution: in a crown fire, all live tree biomass takes the place of ladder fuels.
             // End LADDER FUELS ************************
 
             // dNBR / DRdNBR calculation SITE scale
-            // New mortality sub model for Scrpple used to model site level mortality to site level variables
+            // New mortality sub model for Scrpple used to model site level mortality to site level variables 
             // (Clay%, ET, Windspeed, Water Deficit, and Fuel)
             // The function for the site level mortality is generalized linear model utilizing a gamma distribution with an inverse link.
 
             IEcoregion ecoregion = PlugIn.ModelCore.Ecoregion[site];
 
-            // Establish the variables
+            // Establish the variables 
             double Clay = SiteVars.Clay[site];
-            //double Previous_Year_ET = 0.0;
-            //try
-            //{
-            //    Previous_Year_ET = Climate.Future_DailyData[PlugIn.ActualYear - 1][ecoregion.Index].AnnualAET;
-            //}
-            //catch
-            //{
-            //    // Indicating that we're at the first year, without a prior year.
-            //    Previous_Year_ET = Climate.Future_DailyData[PlugIn.ActualYear][ecoregion.Index].AnnualAET;
-            //}
 
-            //double Previous_Year_PET = SiteVars.PotentialEvapotranspiration[site];
-
+            // Density Succession registers "Succession.PET" (annual PET, mm) but not "Succession.CWD":
+            // without a succession value, the time-zero value is used.
             double Previous_Year_PET = 0.0;
-
-            /*
-            if (SiteVars.PotentialEvapotranspiration[site] > 0)
-                Previous_Year_PET = SiteVars.PotentialEvapotranspiration[site];
+            if (SiteVars.PotentialEvapotranspiration != null && SiteVars.PotentialEvapotranspiration[site] > 0)
+                Previous_Year_PET = SiteVars.PotentialEvapotranspiration[site]; // set the site var to the time zero PET so it appears in output maps
             else
+            {
                 Previous_Year_PET = PlugIn.Parameters.TimeZeroPET;
-            */
+                if (SiteVars.PotentialEvapotranspiration != null)
+                    SiteVars.PotentialEvapotranspiration[site] = Previous_Year_PET;
+            }
 
-            Previous_Year_PET = PlugIn.annualAET[ecoregion.Index];
+
             //double WaterDeficit = SiteVars.ClimaticWaterDeficit[site];
             double WaterDeficit = 0.0;
-            //if (SiteVars.ClimaticWaterDeficit[site] > 0)
-            //    WaterDeficit = SiteVars.ClimaticWaterDeficit[site];
-            //else
-            //    WaterDeficit = PlugIn.Parameters.TimeZeroCWD;
+            if (SiteVars.ClimaticWaterDeficit != null && SiteVars.ClimaticWaterDeficit[site] > 0)
+                WaterDeficit = SiteVars.ClimaticWaterDeficit[site];
+            else
+            {
+                WaterDeficit = PlugIn.Parameters.TimeZeroCWD;
+                if (SiteVars.ClimaticWaterDeficit != null)
+                    SiteVars.ClimaticWaterDeficit[site] = WaterDeficit; // set the site var to the time zero CWD so it appears in output maps
+            }
 
-            //double TotalFuels = SiteVars.FineFuels[site] + ladderFuelBiomass;
-
-            /// For delayed relative delta normalized burn ratio (DRdNBR) calculation
-            double intercept = PlugIn.Parameters.SiteMortalityB0; //The parameter fit for the intercept
+            /// For delayed relative delta normalized burn ratio (DRdNBR) calculation 
+            double intercept = PlugIn.Parameters.SiteMortalityB0; //The parameter fit for the intercept 
             double Beta_Clay = PlugIn.Parameters.SiteMortalityB1; //The parameter fit for site level clay % in Soil.
             double Beta_ET = PlugIn.Parameters.SiteMortalityB2; //The parameter fit for site level previous years annual ET
-            double Beta_Windspeed = PlugIn.Parameters.SiteMortalityB3;// The parameter fit for site level Effective Windspeed
+            double Beta_Windspeed = PlugIn.Parameters.SiteMortalityB3;// The parameter fit for site level Effective Windspeed 
             double Beta_Water_Deficit = PlugIn.Parameters.SiteMortalityB4;//The parameter fit for site level PET-AET
             double Beta_Fuel = PlugIn.Parameters.SiteMortalityB5; //The parameter fit for site level fuels, here combining fine fuels and ladder fuels
             double Beta_LadderFuels = PlugIn.Parameters.SiteMortalityB6;
             double Beta_FWI = PlugIn.Parameters.SiteMortalityB7;
             double Beta_CoarseFuel = PlugIn.Parameters.SiteMortalityB8;
 
-            double siteMortality = 0.0;
+            double linearPredictor = intercept + (Clay * Beta_Clay)
+                + (Previous_Year_PET * Beta_ET)
+                + (siteEffectiveWindSpeed * Beta_Windspeed)
+                + (WaterDeficit * Beta_Water_Deficit)
+                + (ladderFuelBiomass * Beta_LadderFuels)
+                + (fineFuelPercent * Beta_Fuel)
+                + (siteFireWeatherIndex * Beta_FWI)
+                + (coarseFuelPercent * Beta_CoarseFuel);
 
-            if (PlugIn.Parameters.SiteMortalityLink == "identity")
-            {
+            double siteMortality;
+            if (PlugIn.Parameters.SiteMortalityLink == "identity")       // Gaussian error distribution
+                siteMortality = Math.Min(linearPredictor, 2000);
+            else if (PlugIn.Parameters.SiteMortalityLink == "log")       // Gaussian or Gamma error distribution
+                siteMortality = Math.Min(Math.Exp(linearPredictor), 2000);
+            else                                                         // inverse: the canonical link for Gamma
+                siteMortality = Math.Pow(Math.Max(linearPredictor, .0005), -1.0);
 
-                siteMortality = Math.Min((intercept + (Clay * Beta_Clay) //For Gaussian error distribution
-                    + (Previous_Year_PET * Beta_ET)
-                    + (siteEffectiveWindSpeed * Beta_Windspeed)
-                    + (WaterDeficit * Beta_Water_Deficit)
-                    + (ladderFuelBiomass * Beta_LadderFuels)
-                    + (fineFuelPercent * Beta_Fuel)
-                    + (siteFireWeatherIndex * Beta_FWI)), 2000)
-                    + (coarseFuelPercent * Beta_CoarseFuel);
-            }
-            else if (PlugIn.Parameters.SiteMortalityLink == "inverse") //Inverse link is the canonical link for Gamma error distribution
-            {
-                siteMortality = Math.Pow(Math.Max((intercept + (Clay * Beta_Clay)
-                    + (Previous_Year_PET * Beta_ET)
-                    + (siteEffectiveWindSpeed * Beta_Windspeed)
-                    + (WaterDeficit * Beta_Water_Deficit)
-                    + (ladderFuelBiomass * Beta_LadderFuels)
-                    + (coarseFuelPercent * Beta_CoarseFuel)
-                    + (fineFuelPercent * Beta_Fuel)
-                    + (siteFireWeatherIndex * Beta_FWI)), .0005), -1.0);
-            }
-            else if (PlugIn.Parameters.SiteMortalityLink == "log") //Log-link, could be used with Gaussian or Gamma error distribution
-            {
-                siteMortality = Math.Min(Math.Pow(Math.E, intercept + (Clay * Beta_Clay)
-                    + (Previous_Year_PET * Beta_ET)
-                    + (siteEffectiveWindSpeed * Beta_Windspeed)
-                    + (WaterDeficit * Beta_Water_Deficit)
-                    + (ladderFuelBiomass * Beta_LadderFuels)
-                    + (fineFuelPercent * Beta_Fuel)
-                    + (coarseFuelPercent * Beta_CoarseFuel)
-                    + (siteFireWeatherIndex * Beta_FWI)), 2000);
-            }
-            else
-            {
-                throw new ApplicationException("SiteMortalityLink must be \"identity\", \"log\", or \"inverse\"");
-            }
             siteMortality = Math.Max(siteMortality, 0.0);  // In the long-run, this shouldn't be necessary.  But useful for testing.
 
             int siteCohortsKilled = 0;
             this.MeanDNBR += (int) siteMortality;
-            this.MeanWD += WaterDeficit;
+            this.MeanWaterDeficit += WaterDeficit;
             this.MeanPET += Previous_Year_PET;
             this.MeanClay += Clay;
             this.MeanLadderFuels += ladderFuelBiomass;
@@ -422,23 +414,17 @@ namespace Landis.Extension.Scrapple
                 this.SiteMortality = standardSeverityIndex * 100;
             }
 
-            if( SiteVars.Intensity[site] >= PlugIn.Parameters.CanMinFireIntensity) //JS Crown fire that has "spread" to a target site can fail if calculated intensity isn't high enough.
-            {
-               SiteVars.CrownFire[site] = true;
-            }
-            else
-            {
-               SiteVars.CrownFire[site] = false;
-            }
+            // [JS] A site burns as a crown fire when its intensity is high enough.  A crown fire that
+            // spread to this site from a neighbor fails here if the site's intensity is too low.
+            SiteVars.CrownFire[site] = SiteVars.Intensity[site] >= PlugIn.Parameters.CanMinFireIntensity;
 
             SiteVars.DNBR[site] = this.SiteMortality;
             SiteVars.TypeOfIginition[site] = (int)this.IgnitionType;
-            //PlugIn.ModelCore.UI.WriteLine("  dNBR: {0}, severity={1}.", siteMortality, standardSeverityIndex);
-
+            SiteVars.siteEWS[site] = siteEffectiveWindSpeed; 
+            SiteVars.siteLadderFuelBiomass[site] = ladderFuelBiomass;
 
             currentSite = site;
             siteCohortsKilled = Damage(site);
-
 
             this.TotalSitesBurned++;
             this.MeanWindDirection += siteWindDirection;
@@ -449,39 +435,39 @@ namespace Landis.Extension.Scrapple
             SiteVars.EventID[site] = PlugIn.EventID;
 
         }
-
+        
         //---------------------------------------------------------------------
         //  A filter to determine which cohorts are removed.
-        //  Use species level variables for bark thickness accumulation with age to calculate cohort level mortality.
-        // the cohort level mortality is a binomial distribution
+        //  Use species level variables for bark thickness accumulation with age to calculate cohort level mortality. 
+        // the cohort level mortality is a binomial distribution  
 
-        int IDisturbance.ReduceOrKillMarkedCohort(ICohort cohort)
+        double IDisturbance.ReduceOrKillMarkedCohort(ICohort cohort)
         {
             this.AvailableCohorts++;
 
             bool killCohort = false;
 
             // User Inputs
-            double Beta_naught_m = PlugIn.Parameters.CohortMortalityB0; // Intercept parameter for mortality curve
-            double Beta_Bark = PlugIn.Parameters.CohortMortalityB1; // The parameter fit for the relationship between bark thickness and mortality.
-            double Beta_Site_Mortality = PlugIn.Parameters.CohortMortalityB2; // The parameter fit for the relationship between site level and individual level mortality.
+            double Beta_naught_m = PlugIn.Parameters.CohortMortalityB0; // Intercept parameter for mortality curve 
+            double Beta_Bark = PlugIn.Parameters.CohortMortalityB1; // The parameter fit for the relationship between bark thickness and mortality. 
+            double Beta_Site_Mortality = PlugIn.Parameters.CohortMortalityB2; // The parameter fit for the relationship between site level and individual level mortality. 
 
-            // From the input file each species will need
-            // AgeDBH _Parameter is a parameter to scale Age and DBH estimated from a function in the form of
-            // It is essentially the half-life of the MaxBarkThickness *Age relationship.
-            // This is a logistic survival code with the MaxBarkThickness being asymptote.
+            // From the input file each species will need 
+            // AgeDBH _Parameter is a parameter to scale Age and DBH estimated from a function in the form of 
+            // It is essentially the half-life of the MaxBarkThickness *Age relationship. 
+            // This is a logistic survival code with the MaxBarkThickness being asymptote. 
             // As age increase DBH approaches MaxBarkThickness
             double AgeDBH = SpeciesData.AgeDBH[cohort.Species];
 
-            // The maximum measured Bark thickness. The asymptote of the logistic survival curve.
-            // This was calculated by using a species-specific bark DBH Coefficient described in Cansler 2020 and the maximum measured DBH form FIA.
-            //  Cansler, C. A., Hood, S. M., Varner, J. M., van Mantgem, P. J., Agne, M. C., Andrus, R. A., ... &
-            //  Bentz, B. J. (2020). The Fire and Tree Mortality Database, for empirical modeling of individual tree
+            // The maximum measured Bark thickness. The asymptote of the logistic survival curve. 
+            // This was calculated by using a species-specific bark DBH Coefficient described in Cansler 2020 and the maximum measured DBH form FIA. 
+            //  Cansler, C. A., Hood, S. M., Varner, J. M., van Mantgem, P. J., Agne, M. C., Andrus, R. A., ... & 
+            //  Bentz, B. J. (2020). The Fire and Tree Mortality Database, for empirical modeling of individual tree 
             //  mortality after fire. Scientific data, 7(1), 1-14.
             double MaxBarkThickness = SpeciesData.MaximumBarkThickness[cohort.Species];
 
             //// CohortAge  The age of the cohort
-            double BarkThickness = (MaxBarkThickness * cohort.Age) / (cohort.Age + AgeDBH);
+            double BarkThickness = (MaxBarkThickness * cohort.Data.Age) / (cohort.Data.Age + AgeDBH);
 
             double Pm = Math.Exp(Beta_naught_m + (Beta_Bark * BarkThickness) + (Beta_Site_Mortality * SiteMortality));
 
@@ -498,11 +484,11 @@ namespace Landis.Extension.Scrapple
                 //SF add to site tracker
                 SiteVars.BiomassKilled[this.currentSite] += cohort.Data.Biomass;
 
-                foreach (IDeadWood deadwood in PlugIn.Parameters.DeadWoodList)
+                foreach (IDeadWood deadwood in PlugIn.Parameters.StandingDeadWoodList)
                 {
-                    if (cohort.Species == deadwood.Species && cohort.Age >= deadwood.MinAge)
+                    if (cohort.Species == deadwood.Species && cohort.Data.Age >= deadwood.MinAge)
                     {
-                        SiteVars.SpecialDeadWood[this.currentSite] += cohort.Data.Biomass;
+                        SiteVars.StandingDeadWood[this.currentSite] += cohort.Data.Biomass;
                         //PlugIn.ModelCore.UI.WriteLine("special dead = {0}, site={1}.", SiteVars.SpecialDeadWood[this.Current_damage_site], this.Current_damage_site);
 
                     }
@@ -512,10 +498,10 @@ namespace Landis.Extension.Scrapple
             if (killCohort)
             {
                 this.CohortsKilled++;
-                return cohort.Data.Biomass;
+                return 1.0; 
             }
 
-            return 0;
+            return 0.0;
 
         }
 
@@ -534,9 +520,6 @@ namespace Landis.Extension.Scrapple
 
             double fineFuelPercent = 0.0;
             double fineFuelPercent_harvest = 1.0;
-
-            double coarseFuelPercent = 0.0;
-            // JS ????
             try
             {
                 fineFuelPercent = Math.Min(SiteVars.FineFuels[site] / PlugIn.Parameters.MaxFineFuels, 1.0);
@@ -550,18 +533,15 @@ namespace Landis.Extension.Scrapple
                 PlugIn.ModelCore.UI.WriteLine("NOTE: FINE FUELS NOT OPERATIONAL.  DEFAULT IS ZERO.");
             }
 
-            // LADDER FUELS ************************
-            double ladderFuelBiomass = 0.0;
-            foreach (ISpeciesCohorts speciesCohorts in SiteVars.Cohorts[site])
-                foreach (ICohort cohort in speciesCohorts)
-                    if (PlugIn.Parameters.LadderFuelSpeciesList.Contains(cohort.Species) && cohort.Age <= PlugIn.Parameters.LadderFuelMaxAge)
-                        ladderFuelBiomass += cohort.Data.Biomass;
-            // End LADDER FUELS ************************
+            double coarseFuelPercent = CoarseFuelPercent(site);
 
+            // [JS] Tree (crown) fuels relative to MaximumLadderFuels, for crown fire spread.
             double treeFuelProp = 0.0;
-            treeFuelProp = Math.Min( (double)SiteVars.TreeFuels[site] / (double)PlugIn.Parameters.MaxLadderFuels, 1.0);
+            if (PlugIn.Parameters.MaxLadderFuels < double.MaxValue)
+                treeFuelProp = Math.Min(SiteVars.TreeFuels[site] / PlugIn.Parameters.MaxLadderFuels, 1.0);
 
-     // SUPPRESSION ************************
+
+            // SUPPRESSION ************************
             double suppressEffect = 1.0; // 1.0 = no effect
             double fwi1 = 0.0;
             double fwi2 = 0.0;
@@ -569,7 +549,7 @@ namespace Landis.Extension.Scrapple
 
             if (this.IgnitionType == IgnitionType.Accidental)
             {
-                index = SiteVars.AccidentalSuppressionIndex[site] + ((int)this.IgnitionType * 10);
+                index = SiteVars.AccidentalSuppressionIndex[site] + ((int)this.IgnitionType * 10);  
             }
             if (this.IgnitionType == IgnitionType.Lightning)
             {
@@ -578,7 +558,7 @@ namespace Landis.Extension.Scrapple
             if (this.IgnitionType == IgnitionType.Rx)
             {
                 index = SiteVars.RxSuppressionIndex[site] + ((int)this.IgnitionType * 10);
-            }
+            }  
             try
             {
                 fwi1 = PlugIn.Parameters.SuppressionFWI_Table[index].FWI_Break1;
@@ -590,7 +570,7 @@ namespace Landis.Extension.Scrapple
                     suppressEffect = 1.0 - ((double)PlugIn.Parameters.SuppressionFWI_Table[index].Suppression1 / 100.0);
                 else if (fireWeatherIndex >= fwi2)
                     suppressEffect = 1.0 - ((double)PlugIn.Parameters.SuppressionFWI_Table[index].Suppression2 / 100.0);
-            }
+            } 
             catch
             {
                 PlugIn.ModelCore.UI.WriteLine("NOTE: No table entry for Suppression MapCode {0}, Ignition Type {1}.  DEFAULT NO SUPPRESSION.", SiteVars.AccidentalSuppressionIndex[site], this.IgnitionType.ToString());
@@ -611,33 +591,30 @@ namespace Landis.Extension.Scrapple
             double spreadB1 = PlugIn.Parameters.SpreadProbabilityB1;
             double spreadB2 = PlugIn.Parameters.SpreadProbabilityB2;
             double spreadB3 = PlugIn.Parameters.SpreadProbabilityB3;
-            double spreadB4 = PlugIn.Parameters.SpreadProbabilityB4; // JS: Coarse fuels
+            double spreadB4 = PlugIn.Parameters.SpreadProbabilityB4; // [JS] coarse fuels
 
-            double p_s = PlugIn.ModelCore.GenerateUniform() // JS. Random value to beat
+            double randomDraw = PlugIn.ModelCore.GenerateUniform();  // [JS] one draw for crown and surface spread
 
-            //[JS]  Canopy fire spread probability. For now, I'm letting the max fuel effect (1.0 x B2) be the same for 'ground' and crown fires.
-            if( SiteVars.CrownFire[sourceSite] )
+            // [JS] Crown fire spread from a crown fire source site.  For now the maximum fuel effect
+            // (1.0 x B2) is the same for surface and crown fires, with tree fuels in place of fine fuels.
+            if (SiteVars.CrownFire[sourceSite])
             {
-               double Pspread_canopy = Math.Pow(Math.E, -1.0 * (spreadB0 + (spreadB1 * fireWeatherIndex) + (spreadB2 * treeFuelProp) + (spreadB3 * effectiveWindSpeed)));
-               Pspread_canopy = 1.0 / (1.0 + Pspread_canopy);
-               Pspread_canopy *= distanceWeight;
-               double Pspread_canopy_adjusted = Pspread_canopy * suppressEffect;
-               //if (Pspread_canopy_adjusted > PlugIn.ModelCore.GenerateUniform())
-               if (Pspread_canopy_adjusted > p_s)
-                  {
-                     SiteVars.CrownFire[site] = true;
-                     spread = true; // Fire will spread regardless of groundfire spread
-                  }
-
+                double Pspread_canopy = Math.Pow(Math.E, -1.0 * (spreadB0 + (spreadB1 * fireWeatherIndex) + (spreadB2 * treeFuelProp) + (spreadB3 * effectiveWindSpeed)));
+                Pspread_canopy = 1.0 / (1.0 + Pspread_canopy);
+                Pspread_canopy *= distanceWeight;
+                if (Pspread_canopy * suppressEffect > randomDraw)
+                {
+                    SiteVars.CrownFire[site] = true;
+                    spread = true;  // the fire spreads whether or not surface spread succeeds
+                }
             }
 
-            //JS: Added an optional additive coarse fuels effect. Determined by spreadB4 parameter.
+            // [JS] Optional additive coarse fuel effect (SpreadProbabilityB4).
             double Pspread = Math.Pow(Math.E, -1.0 * (spreadB0 + (spreadB1 * fireWeatherIndex) + (spreadB2 * fineFuelPercent) + (spreadB3 * effectiveWindSpeed) + (spreadB4 * coarseFuelPercent)));
-
             Pspread = 1.0 / (1.0 + Pspread);
-
-            //The distance weight accounts for the longer centroid distance between diagonal spread
-            // as compared to cardinal spread.  This is intended to correct the 'square effect' when Pspread is relatively uniform.
+            
+            //The distance weight accounts for the longer centroid distance between diagonal spread 
+            // as compared to cardinal spread.  This is intended to correct the 'square effect' when Pspread is relatively uniform. 
             Pspread *= distanceWeight;
 
             if (this.IgnitionType == IgnitionType.Rx)
@@ -647,8 +624,7 @@ namespace Landis.Extension.Scrapple
 
             double Pspread_adjusted = Pspread * suppressEffect;
 
-            //if (Pspread_adjusted > PlugIn.ModelCore.GenerateUniform())
-             if (Pspread_adjusted > p_s)
+            if (Pspread_adjusted > randomDraw)
                 spread = true;
 
             if (spread)
@@ -662,20 +638,31 @@ namespace Landis.Extension.Scrapple
             return spread;
 
         }
+        //---------------------------------------------------------------------
+        /// <summary>
+        /// Coarse fuels (Density Succession's FWD and CWD pools) as a fraction of
+        /// MaximumCoarseFuels.  Zero with other succession extensions.
+        /// </summary>
+        private static double CoarseFuelPercent(ActiveSite site)
+        {
+            if (SiteVars.CoarseFuels == null || PlugIn.Parameters.MaxCoarseFuels <= 0)
+                return 0.0;
+            return Math.Min(SiteVars.CoarseFuels[site] / PlugIn.Parameters.MaxCoarseFuels, 1.0);
+        }
+
+        //---------------------------------------------------------------------
         private double CalculateEffectiveWindSpeed(ActiveSite site, ActiveSite sourceSite, double fireWeatherIndex, int day)
         {
             IEcoregion ecoregion = PlugIn.ModelCore.Ecoregion[site];
 
             // EFFECTIVE WIND SPEED ************************
-            double windSpeed = Climate.Future_DailyData[PlugIn.ActualYear][ecoregion.Index].DailyWindSpeed[day];
-            double windDirection = Climate.Future_DailyData[PlugIn.ActualYear][ecoregion.Index].DailyWindDirection[day];// / 180 * Math.PI;
+            double windSpeed = this.annualWeatherData.DailyWindSpeed[day];  // Climate User Guide indicates that units are m / second
+            double windDirection = this.annualWeatherData.DailyWindDirection[day];
             siteWindDirection = windDirection;
             siteWindSpeed = windSpeed;
             siteFireWeatherIndex = fireWeatherIndex;
 
             double combustionBuoyancy = 10.0;  // Cannot be zero, also very insensitive when UaUb > 5.
-            //if (SiteVars.Intensity[sourceSite] <= 3)
-            //    combustionBuoyancy = 10.0;
             if (SiteVars.Intensity[sourceSite] > 3)
                 combustionBuoyancy = 25.0;
             if (SiteVars.Intensity[sourceSite] > 6)
@@ -704,7 +691,7 @@ namespace Landis.Extension.Scrapple
         {
             //PlugIn.ModelCore.UI.WriteLine("  Calculate Damage: {0}.", site);
             int previousCohortsKilled = this.CohortsKilled;
-            SiteVars.Cohorts[site].ReduceOrKillBiomassCohorts(this);
+            SiteVars.Cohorts[site].ReduceOrKillCohorts(this);
             return this.CohortsKilled - previousCohortsKilled;
         }
 
@@ -717,6 +704,7 @@ namespace Landis.Extension.Scrapple
             EventsLog el = new EventsLog();
             el.EventID = eventID;
             el.SimulationYear = currentTime;
+            el.FutureClimateYear = fireEvent.annualWeatherData.CalendarYear;
             el.InitRow = fireEvent.initiationSite.Location.Row;
             el.InitColumn = fireEvent.initiationSite.Location.Column;
             el.InitialFireWeatherIndex = fireEvent.InitiationFireWeatherIndex;
@@ -729,9 +717,8 @@ namespace Landis.Extension.Scrapple
             el.TotalSitesBurned = fireEvent.TotalSitesBurned;
             el.CohortsKilled = fireEvent.CohortsKilled;
             el.AvailableCohorts = fireEvent.AvailableCohorts;
-            //el.MeanSeverity = fireEvent.MeanIntensity / (double) fireEvent.TotalSitesBurned;
             el.MeanPET=fireEvent.MeanPET / (double)fireEvent.TotalSitesBurned;
-            el.MeanWD = fireEvent.MeanWD / (double)fireEvent.TotalSitesBurned;
+            el.MeanWaterDeficit = fireEvent.MeanWaterDeficit / (double)fireEvent.TotalSitesBurned;
             el.MeanClay = fireEvent.MeanClay / (double)fireEvent.TotalSitesBurned;
             el.MeanFineFuels = fireEvent.MeanFineFuels / (double)fireEvent.TotalSitesBurned;
             el.MeanCoarseFuels = fireEvent.MeanCoarseFuels / (double)fireEvent.TotalSitesBurned;
@@ -742,22 +729,46 @@ namespace Landis.Extension.Scrapple
             el.MeanEffectiveWindSpeed = fireEvent.MeanEffectiveWindSpeed / (double)fireEvent.TotalSitesBurned;
             el.MeanSuppressionEffectiveness = fireEvent.MeanSuppression / (double)fireEvent.TotalSitesSpread;
             el.TotalBiomassMortality = fireEvent.TotalBiomassMortality;
-            //el.NumberCellsSeverity1 = fireEvent.NumberCellsSeverity1;
-            //el.NumberCellsSeverity2 = fireEvent.NumberCellsSeverity2;
-            //el.NumberCellsSeverity3 = fireEvent.NumberCellsSeverity3;
-            //el.NumberCellsSeverity4 = fireEvent.NumberCellsSeverity4;
-            //el.NumberCellsSeverity5 = fireEvent.NumberCellsSeverity5;
-            //el.PercentsCellsIntensityFactor1 = (double) fireEvent.NumberCellsIntensityFactor1 / (double)fireEvent.TotalSitesBurned;
-            //el.PercentsCellsIntensityFactor2 = (double)fireEvent.NumberCellsIntensityFactor2 / (double)fireEvent.TotalSitesBurned;
-            //el.PercentsCellsIntensityFactor3 = (double)fireEvent.NumberCellsIntensityFactor3 / (double)fireEvent.TotalSitesBurned;
 
             PlugIn.eventLog.AddObject(el);
             PlugIn.eventLog.WriteToFile();
 
         }
 
+        ////---------------------------------------------------------------------
+        //private static List<ActiveSite> Get8ActiveNeighbors(Site srcSite)
+        //{
+        //    if (!srcSite.IsActive)
+        //        throw new ApplicationException("Source site is not active.");
+
+        //    List<ActiveSite> neighbors = new List<ActiveSite>();
+
+        //    RelativeLocation[] neighborhood = new RelativeLocation[]
+        //    {
+        //        new RelativeLocation(-1,  0),  // north
+        //        new RelativeLocation( 0,  1),  // east
+        //        new RelativeLocation( 1,  0),  // south
+        //        new RelativeLocation( 0, -1),  // west
+        //        new RelativeLocation(-1,  1),  // northwest
+        //        new RelativeLocation( 1,  1),  // northeast
+        //        new RelativeLocation( 1,  -1),  // southeast
+        //        new RelativeLocation( -1, -1),  // southwest
+        //    };
+
+        //    foreach (RelativeLocation relativeLoc in neighborhood)
+        //    {
+        //        Site neighbor = srcSite.GetNeighbor(relativeLoc);
+
+        //        if (neighbor != null && neighbor.IsActive && !SiteVars.Disturbed[neighbor])
+        //        {
+        //            neighbors.Add((ActiveSite)neighbor);
+        //        }
+        //    }
+
+        //    return neighbors;
+        //}
         //---------------------------------------------------------------------
-        private static List<ActiveSite> Get8ActiveNeighbors(Site srcSite)
+        private static List<ActiveSite> Get4CardinalActiveNeighbors(Site srcSite, bool ignoreDisturbed = true)
         {
             if (!srcSite.IsActive)
                 throw new ApplicationException("Source site is not active.");
@@ -770,17 +781,13 @@ namespace Landis.Extension.Scrapple
                 new RelativeLocation( 0,  1),  // east
                 new RelativeLocation( 1,  0),  // south
                 new RelativeLocation( 0, -1),  // west
-                new RelativeLocation(-1,  1),  // northwest
-                new RelativeLocation( 1,  1),  // northeast
-                new RelativeLocation( 1,  -1),  // southeast
-                new RelativeLocation( -1, -1),  // southwest
             };
 
             foreach (RelativeLocation relativeLoc in neighborhood)
             {
                 Site neighbor = srcSite.GetNeighbor(relativeLoc);
 
-                if (neighbor != null && neighbor.IsActive && !SiteVars.Disturbed[neighbor])
+                if (neighbor != null && neighbor.IsActive && (!SiteVars.Disturbed[neighbor] || !ignoreDisturbed))
                 {
                     neighbors.Add((ActiveSite)neighbor);
                 }
@@ -789,35 +796,7 @@ namespace Landis.Extension.Scrapple
             return neighbors;
         }
         //---------------------------------------------------------------------
-        private static List<ActiveSite> Get4CardinalActiveNeighbors(Site srcSite)
-        {
-            if (!srcSite.IsActive)
-                throw new ApplicationException("Source site is not active.");
-
-            List<ActiveSite> neighbors = new List<ActiveSite>();
-
-            RelativeLocation[] neighborhood = new RelativeLocation[]
-            {
-                new RelativeLocation(-1,  0),  // north
-                new RelativeLocation( 0,  1),  // east
-                new RelativeLocation( 1,  0),  // south
-                new RelativeLocation( 0, -1),  // west
-            };
-
-            foreach (RelativeLocation relativeLoc in neighborhood)
-            {
-                Site neighbor = srcSite.GetNeighbor(relativeLoc);
-
-                if (neighbor != null && neighbor.IsActive && !SiteVars.Disturbed[neighbor])
-                {
-                    neighbors.Add((ActiveSite)neighbor);
-                }
-            }
-
-            return neighbors;
-        }
-        //---------------------------------------------------------------------
-        private static List<ActiveSite> Get4DiagonalNeighbors(Site srcSite)
+        private static List<ActiveSite> Get4DiagonalNeighbors(Site srcSite, bool ignoreDisturbed = true)
         {
             if (!srcSite.IsActive)
                 throw new ApplicationException("Source site is not active.");
@@ -836,7 +815,7 @@ namespace Landis.Extension.Scrapple
             {
                 Site neighbor = srcSite.GetNeighbor(relativeLoc);
 
-                if (neighbor != null && neighbor.IsActive && !SiteVars.Disturbed[neighbor])
+                if (neighbor != null && neighbor.IsActive && (!SiteVars.Disturbed[neighbor] || !ignoreDisturbed))
                 {
                     neighbors.Add((ActiveSite)neighbor);
                 }

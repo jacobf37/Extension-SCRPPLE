@@ -5,7 +5,7 @@ using Landis.Core;
 using System.Collections.Generic;
 using System.Data;
 
-namespace Landis.Extension.Scrapple
+namespace Landis.Extension.SocialClimateFire
 {
     /// <summary>
     /// A parser that reads the plug-in's parameters from text input.
@@ -53,7 +53,7 @@ namespace Landis.Extension.Scrapple
                 parameters.TimeZeroPET = 0.0;
 
             InputVar<double> tzcwd = new InputVar<double>("TimeZeroCWD");
-            if (ReadOptionalVar(tzcwd))
+            if (ReadOptionalVar(tzcwd)) 
                 parameters.TimeZeroCWD = tzcwd.Value;
             else
                 parameters.TimeZeroCWD = 0.0;
@@ -314,17 +314,30 @@ namespace Landis.Extension.Scrapple
             ReadVar(maxFF);
             parameters.MaxFineFuels = maxFF.Value;
 
-            InputVar<double> maxCF = new InputVar<double>("MaximumCoarseFuels");
-            ReadVar(maxCF);
-            parameters.MaxCoarseFuels = maxCF.Value;
+            //  Density Succession fuel parameters (optional, in this order)
+            InputVar<double> maxLF = new InputVar<double>("MaximumLadderFuels");
+            if (ReadOptionalVar(maxLF))
+            {
+                if (maxLF.Value <= 0)
+                    throw new InputValueException(maxLF.Value.String, "MaximumLadderFuels must be > 0");
+                parameters.MaxLadderFuels = maxLF.Value;
+            }
 
-            InputVar<int> maxLF = new InputVar<int>("MaximumLadderFuels");
-            ReadVar(maxLF);
-            parameters.MaxLadderFuels = maxLF.Value;
+            InputVar<double> maxCF = new InputVar<double>("MaximumCoarseFuels");
+            if (ReadOptionalVar(maxCF))
+            {
+                if (maxCF.Value <= 0)
+                    throw new InputValueException(maxCF.Value.String, "MaximumCoarseFuels must be > 0");
+                parameters.MaxCoarseFuels = maxCF.Value;
+            }
 
             InputVar<int> minCFI = new InputVar<int>("MinimumCanFireIntensity");
-            ReadVar(minCFI);
-            parameters.CanMinFireIntensity = minCFI.Value;
+            if (ReadOptionalVar(minCFI))
+            {
+                parameters.CanMinFireIntensity = minCFI.Value;
+                if (minCFI.Value <= 10 && parameters.MaxLadderFuels == double.MaxValue)
+                    throw new InputValueException(minCFI.Value.String, "MaximumLadderFuels is required for crown fires (MinimumCanFireIntensity 10 or less)");
+            }
 
             InputVar<double> maxRxWS = new InputVar<double>("MaximumRxWindSpeed");
             ReadVar(maxRxWS);
@@ -384,6 +397,7 @@ namespace Landis.Extension.Scrapple
             else
                 parameters.RxZonesMap = null;
 
+            // -------------------------------------------------------------
             InputVar<double> maxSA0 = new InputVar<double>("MaximumSpreadAreaB0");
             ReadVar(maxSA0);
             parameters.MaximumSpreadAreaB0 = maxSA0.Value;
@@ -396,6 +410,7 @@ namespace Landis.Extension.Scrapple
             ReadVar(maxSA2);
             parameters.MaximumSpreadAreaB2 = maxSA2.Value;
 
+            // -------------------------------------------------------------
             InputVar<double> sp0 = new InputVar<double>("SpreadProbabilityB0");
             ReadVar(sp0);
             parameters.SpreadProbabilityB0 = sp0.Value;
@@ -412,9 +427,36 @@ namespace Landis.Extension.Scrapple
             ReadVar(sp3);
             parameters.SpreadProbabilityB3 = sp3.Value;
 
+            InputVar<double> sp4 = new InputVar<double>("SpreadProbabilityB4");
+            if (ReadOptionalVar(sp4))
+                parameters.SpreadProbabilityB4 = sp4.Value;
+
+            InputVar<int> burningSitesThreshold = new InputVar<int>("BurningSitesThreshold");
+            if (ReadOptionalVar(burningSitesThreshold))
+            {
+                if (burningSitesThreshold.Value >= 2 && burningSitesThreshold.Value <= 8)
+                {
+                    parameters.BurningSitesThreshold = burningSitesThreshold.Value;
+                }
+                else
+                {
+                    parameters.BurningSitesThreshold = 0;
+                }
+            }
+            else
+            {
+                parameters.BurningSitesThreshold = 0;
+            }
+
+            // -------------------------------------------------------------
             InputVar<string> mortLink = new InputVar<string>("SiteMortalityLink");
-            ReadVar(mortLink);
-            parameters.SiteMortalityLink = mortLink.Value;
+            if (ReadOptionalVar(mortLink))
+            {
+                string link = mortLink.Value.Actual.ToLowerInvariant();
+                if (link != "inverse" && link != "identity" && link != "log")
+                    throw new InputValueException(mortLink.Value.String, "SiteMortalityLink must be inverse, identity or log");
+                parameters.SiteMortalityLink = link;
+            }
 
             InputVar<double> sm0 = new InputVar<double>("SiteMortalityB0");
             ReadVar(sm0);
@@ -445,8 +487,15 @@ namespace Landis.Extension.Scrapple
             parameters.SiteMortalityB6 = sm6.Value;
 
             InputVar<double> sm7 = new InputVar<double>("SiteMortalityB7");
-            ReadVar(sm7);
-            parameters.SiteMortalityB7 = sm7.Value;
+            if (ReadOptionalVar(sm7))
+                parameters.SiteMortalityB7 = sm7.Value;
+
+            InputVar<double> sm8 = new InputVar<double>("SiteMortalityB8");
+            if (ReadOptionalVar(sm8))
+                parameters.SiteMortalityB8 = sm8.Value;
+
+            if ((parameters.SiteMortalityB8 != 0.0 || parameters.SpreadProbabilityB4 != 0.0) && parameters.MaxCoarseFuels <= 0)
+                throw new InputValueException("SiteMortalityB8", "MaximumCoarseFuels is required when SiteMortalityB8 or SpreadProbabilityB4 is not zero");
 
             InputVar<double> cm0 = new InputVar<double>("CohortMortalityB0");
             ReadVar(cm0);
@@ -490,8 +539,6 @@ namespace Landis.Extension.Scrapple
                 }
                 GetNextLine();
             }
-            //foreach (ISpecies ladder_spp in parameters.LadderFuelSpeciesList)
-            //    PlugIn.ModelCore.UI.WriteLine("    Ladder fuel species: {0}", ladder_spp.Name);
 
             InputVar<int> smws = new InputVar<int>("SuppressionMaxWindSpeed");
             ReadVar(smws);
@@ -520,6 +567,30 @@ namespace Landis.Extension.Scrapple
 
             }
 
+            InputVar<bool> writednbrpreds = new InputVar<bool>("WriteDNBRPredictorMaps");
+            if (ReadOptionalVar(writednbrpreds))
+            {
+                parameters.WriteDNBRPredictorMaps = writednbrpreds.Value;
+                PlugIn.ModelCore.UI.WriteLine("Extra dNBR predictor maps = TRUE");
+            }
+            else
+            {
+                parameters.WriteDNBRPredictorMaps = false;
+                PlugIn.ModelCore.UI.WriteLine("Extra dNBR predictor maps = FALSE");
+            }
+
+            InputVar<bool> writeSpecialMaps = new InputVar<bool>("WriteSpecialMaps");
+            if (ReadOptionalVar(writeSpecialMaps))
+            {
+                parameters.WriteSpecialMaps = writeSpecialMaps.Value;
+                PlugIn.ModelCore.UI.WriteLine("Extra Special maps = TRUE");
+            }
+            else
+            {
+                parameters.WriteSpecialMaps = false;
+                PlugIn.ModelCore.UI.WriteLine("Extra Specieal maps = FALSE");
+            }
+
 
 
             //-------------------------------------------------------------------
@@ -532,11 +603,11 @@ namespace Landis.Extension.Scrapple
             InputVar<int> dw_minAge = new InputVar<int>("Min Interval Age");
 
             ReadName("DeadWoodTable");
-            while (!AtEndOfInput)// && CurrentName != FireIntensityClass_1_DamageTable)
+            while (!AtEndOfInput)
             {
                 StringReader currentLine = new StringReader(CurrentLine);
                 IDeadWood dead_wood_list = new DeadWood();
-                parameters.DeadWoodList.Add(dead_wood_list);
+                parameters.StandingDeadWoodList.Add(dead_wood_list);
 
                 ReadValue(dw_spp, currentLine);
                 ISpecies species = PlugIn.ModelCore.Species[dw_spp.Value.Actual];
@@ -551,120 +622,7 @@ namespace Landis.Extension.Scrapple
 
                 GetNextLine();
             }
-
-
-            //-------------------------------------------------------------------
-            //  Read table of Fire Damage classes.
-            //  Damages are in increasing order.
-            //PlugIn.ModelCore.UI.WriteLine("   Loading Fire mortality tables...");
-
-            ////InputVar<string> spp = new InputVar<string>("Species Name");
-            //InputVar<int> maxAge = new InputVar<int>("Max Interval Age");
-            //InputVar<int> minAge = new InputVar<int>("Min Interval Age");
-            //InputVar<double> probMortality = new InputVar<double>("Probability of Mortality");
-
-            //ReadName(FireIntensityClass_1_DamageTable);
-            //while (!AtEndOfInput && CurrentName != FireIntensityClass_2_DamageTable)
-            //{
-            //    StringReader currentLine = new StringReader(CurrentLine);
-            //    IFireDamage damage = new FireDamage();
-            //    parameters.FireDamages_Severity1.Add(damage);
-
-            //    ReadValue(speciesName, currentLine);
-            //    ISpecies species = PlugIn.ModelCore.Species[speciesName.Value.Actual];
-            //    if (species == null)
-            //        throw new InputValueException(speciesName.Value.String,
-            //                                      "{0} is not a species name.",
-            //                                      speciesName.Value.String);
-            //    damage.DamageSpecies = species;
-
-            //    ReadValue(minAge, currentLine);
-            //    damage.MinAge = minAge.Value;
-
-            //    ReadValue(maxAge, currentLine);
-            //    damage.MaxAge = maxAge.Value;
-
-            //    ReadValue(probMortality, currentLine);
-            //    damage.ProbablityMortality = probMortality.Value;
-
-            //    GetNextLine();
-            //}
-
-            //ReadName(FireIntensityClass_2_DamageTable);
-            //while (!AtEndOfInput && CurrentName != FireIntensityClass_3_DamageTable)
-            //{
-            //    //int previousMaxAge = 0;
-
-            //    StringReader currentLine = new StringReader(CurrentLine);
-
-            //    //ISpecies species = ReadSpecies(currentLine);
-            //    ReadValue(speciesName, currentLine);
-            //    ISpecies species = PlugIn.ModelCore.Species[speciesName.Value.Actual];
-            //    if (species == null)
-            //        throw new InputValueException(speciesName.Value.String,
-            //                                      "{0} is not a species name.",
-            //                                      speciesName.Value.String);
-
-            //    IFireDamage damage = new FireDamage();
-            //    parameters.FireDamages_Severity2.Add(damage);
-            //    damage.DamageSpecies = species;
-
-            //    ReadValue(minAge, currentLine);
-            //    damage.MinAge = minAge.Value;
-
-            //    ReadValue(maxAge, currentLine);
-            //    damage.MaxAge = maxAge.Value;
-
-            //    ReadValue(probMortality, currentLine);
-            //    damage.ProbablityMortality = probMortality.Value;
-
-            //    GetNextLine();
-            //}
-
-            //ReadName(FireIntensityClass_3_DamageTable);
-            //while (!AtEndOfInput) // && CurrentName != LadderFuelSpeciesList)
-            //{
-
-            //    StringReader currentLine = new StringReader(CurrentLine);
-
-            //    //ISpecies species = ReadSpecies(currentLine);
-            //    ReadValue(speciesName, currentLine);
-            //    ISpecies species = PlugIn.ModelCore.Species[speciesName.Value.Actual];
-            //    if (species == null)
-            //        throw new InputValueException(speciesName.Value.String,
-            //                                      "{0} is not a species name.",
-            //                                      speciesName.Value.String);
-            //    IFireDamage damage = new FireDamage();
-            //    parameters.FireDamages_Severity3.Add(damage);
-            //    damage.DamageSpecies = species;
-
-            //    ReadValue(minAge, currentLine);
-            //    damage.MinAge = minAge.Value;
-
-            //    ReadValue(maxAge, currentLine);
-            //    damage.MaxAge = maxAge.Value;
-
-            //    ReadValue(probMortality, currentLine);
-            //    damage.ProbablityMortality = probMortality.Value;
-
-            //    GetNextLine();
-            //}
-
-            // Next, read out the data to verify:
-            //PlugIn.ModelCore.UI.WriteLine("   Fire mortality data for severity class 1:");
-            //foreach (FireDamage damage in parameters.FireDamages_Severity1)
-            //    PlugIn.ModelCore.UI.WriteLine("      {0} : {1} : {2}", damage.DamageSpecies.Name, damage.MaxAge, damage.ProbablityMortality);
-
-            //PlugIn.ModelCore.UI.WriteLine("   Fire mortality data for severity class 2:");
-            //foreach (FireDamage damage in parameters.FireDamages_Severity2)
-            //    PlugIn.ModelCore.UI.WriteLine("      {0} : {1} : {2}", damage.DamageSpecies.Name, damage.MaxAge, damage.ProbablityMortality);
-
-            //PlugIn.ModelCore.UI.WriteLine("   Fire mortality data for severity class 3:");
-            //foreach (FireDamage damage in parameters.FireDamages_Severity3)
-            //    PlugIn.ModelCore.UI.WriteLine("      {0} : {1} : {2}", damage.DamageSpecies.Name, damage.MaxAge, damage.ProbablityMortality);
-
-
-            return parameters;
+            return parameters; 
         }
         //---------------------------------------------------------------------
 
@@ -741,20 +699,5 @@ namespace Landis.Extension.Scrapple
             return species;
         }
 
-        /// <summary>
-        /// Reads a species name from the current line, and verifies the name.
-        /// </summary>
-        //private ISpecies ReadSpecies(StringReader currentLine)
-        //{
-
-        //    //int lineNumber;
-        //    //if (speciesLineNums.TryGetValue(species.Name, out lineNumber))
-        //    //    throw new InputValueException(speciesName.Value.String,
-        //    //                                  "The species {0} was previously used on line {1}",
-        //    //                                  speciesName.Value.String, lineNumber);
-        //    //else
-        //    //    speciesLineNums[species.Name] = LineNumber;
-        //    return species;
-        //}
     }
 }

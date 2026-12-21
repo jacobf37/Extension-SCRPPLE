@@ -1,10 +1,11 @@
 //  Authors:  Robert M. Scheller, Alec Kretchun, Vincent Schuster
 
+using Landis.Library.UniversalCohorts;
 using Landis.SpatialModeling;
-using Landis.Library.DensityCohorts;
-using Landis.Library.Biomass;
+using System;
+using System.Security.Policy;
 
-namespace Landis.Extension.Scrapple
+namespace Landis.Extension.SocialClimateFire
 {
     public static class SiteVars
     {
@@ -20,11 +21,18 @@ namespace Landis.Extension.Scrapple
         private static ISiteVar<ushort> groundSlope;
         private static ISiteVar<ushort> uphillSlopeAzimuth;
         private static ISiteVar<double> clay;
-        private static ISiteVar<ISiteCohorts> cohorts;
-        private static ISiteVar<double> fineFuels;
+        private static ISiteVar<SiteCohorts> cohorts;
+        private static ISiteVar<double> doubleFineFuels;
+        private static ISiteVar<Pool> poolFineFuels;
+        private static ISiteVar<double> densityFineFuels;
         private static ISiteVar<double> coarseFuels;
-        private static ISiteVar<int> ladderFuels;
-        private static ISiteVar<Pool> tempFineFuels;
+        private static ISiteVar<double> litterPool;
+        private static ISiteVar<double> fwdPool;
+        private static ISiteVar<double> cwd1Pool;
+        private static ISiteVar<double> cwd2Pool;
+        private static ISiteVar<double> cwd3Pool;
+        private static bool warnedNoDeadBiomass = false;
+        private static ISiteVar<bool> crownFire;
         private static ISiteVar<int> specialDeadWood;  // potential snags, specifically
         private static ISiteVar<int> biomassKilled;
         private static ISiteVar<double> spreadProbablity;
@@ -41,9 +49,10 @@ namespace Landis.Extension.Scrapple
         public static ISiteVar<double> ClimaticWaterDeficit;
         public static ISiteVar<double> PotentialEvapotranspiration;
         public static ISiteVar<int> DNBR;
-
-        private static ISiteVar<bool> crownFire;
-        private static ISiteVar<int> treeFuels;
+        public static ISiteVar<double> siteLadderFuelBiomass;
+        public static ISiteVar<double> siteEWS;
+        public static ISiteVar<double> LadderFuels;  // capped at MaximumLadderFuels
+        public static ISiteVar<double> TreeFuels;    // all live cohort biomass, capped at MaximumLadderFuels
 
         //---------------------------------------------------------------------
 
@@ -51,18 +60,23 @@ namespace Landis.Extension.Scrapple
         {
 
             InitializeDisturbances();
-            cohorts = PlugIn.ModelCore.GetSiteVar<ISiteCohorts>("Succession.DensityCohorts");
-            //fineFuels = PlugIn.ModelCore.GetSiteVar<double>("Succession.FineFuels");
-
+            cohorts = PlugIn.ModelCore.GetSiteVar<SiteCohorts>("Succession.UniversalCohorts");
+            
             eventVar = PlugIn.ModelCore.Landscape.NewSiteVar<FireEvent>(InactiveSiteMode.DistinctValues);
-            timeOfLastFire       = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
+            timeOfLastFire = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
             DNBR = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
             intensity = PlugIn.ModelCore.Landscape.NewSiteVar<byte>();
             spreadProbablity = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
             dayOfFire = PlugIn.ModelCore.Landscape.NewSiteVar<ushort>();
 
-            groundSlope          = PlugIn.ModelCore.Landscape.NewSiteVar<ushort>();
-            uphillSlopeAzimuth   = PlugIn.ModelCore.Landscape.NewSiteVar<ushort>();
+            siteLadderFuelBiomass = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
+            siteEWS = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
+            crownFire = PlugIn.ModelCore.Landscape.NewSiteVar<bool>();
+            LadderFuels = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
+            TreeFuels = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
+            
+            groundSlope = PlugIn.ModelCore.Landscape.NewSiteVar<ushort>();
+            uphillSlopeAzimuth = PlugIn.ModelCore.Landscape.NewSiteVar<ushort>();
             clay = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
             lightningFireWeight = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
             rxFireWeight = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
@@ -77,8 +91,6 @@ namespace Landis.Extension.Scrapple
             biomassKilled = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
             EventID = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
             RxZones = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
-
-            crownFire = PlugIn.ModelCore.Landscape.NewSiteVar<bool>();
 
             SmolderConsumption = PlugIn.ModelCore.GetSiteVar<double>("Succession.SmolderConsumption");
             FlamingConsumption = PlugIn.ModelCore.GetSiteVar<double>("Succession.FlamingConsumption");
@@ -97,25 +109,92 @@ namespace Landis.Extension.Scrapple
         /// </summary>
         public static void InitializeDisturbances()
         {
-            fineFuels = PlugIn.ModelCore.GetSiteVar<double>("Succession.FineFuels");
-            coarseFuels = PlugIn.ModelCore.GetSiteVar<double>("Succession.CoarseFuels"); // JS: Link to DS site var name. Current assumption is that this variable includes only coarse fuel biomass that will contribute to siteMortality.
-
-            // RMS:  I'm not positive this will work, but the idea is for fine fuels to connect to NECN (.FineFuels) or PnET (.Litter)
-            if (fineFuels == null)
+            // Density Succession: fuels come from its dead biomass pools (g m-2).  Fine fuels are
+            // the litter pool; coarse fuels are the woody debris pools (FWD + CWD1-3).  Density
+            // Succession also registers "Succession.FineFuels", but that is not a fuel pool, so
+            // the pools are checked first.  The values are read at the start of each year.
+            litterPool = PlugIn.ModelCore.GetSiteVar<double>("Succession.Litter_Pool");
+            if (litterPool != null)
             {
-                tempFineFuels = PlugIn.ModelCore.GetSiteVar<Pool>("Succession.Litter");
-                foreach(ActiveSite site in PlugIn.ModelCore.Landscape)
-                    SiteVars.FineFuels[site] = SiteVars.tempFineFuels[site].Mass;
+                fwdPool = PlugIn.ModelCore.GetSiteVar<double>("Succession.FWD_Pool");
+                cwd1Pool = PlugIn.ModelCore.GetSiteVar<double>("Succession.CWD1_Pool");
+                cwd2Pool = PlugIn.ModelCore.GetSiteVar<double>("Succession.CWD2_Pool");
+                cwd3Pool = PlugIn.ModelCore.GetSiteVar<double>("Succession.CWD3_Pool");
+                if (densityFineFuels == null)
+                    densityFineFuels = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
+                doubleFineFuels = densityFineFuels;
+                if (coarseFuels == null)
+                    coarseFuels = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
+
+                double totalDeadBiomass = 0.0;
+                foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
+                {
+                    densityFineFuels[site] = litterPool[site];
+                    coarseFuels[site] = PoolValue(fwdPool, site) + PoolValue(cwd1Pool, site)
+                                      + PoolValue(cwd2Pool, site) + PoolValue(cwd3Pool, site);
+                    totalDeadBiomass += densityFineFuels[site] + coarseFuels[site];
+                }
+                if (totalDeadBiomass <= 0.0 && PlugIn.ModelCore.CurrentTime > 0 && !warnedNoDeadBiomass)
+                {
+                    PlugIn.ModelCore.UI.WriteLine("   NOTE: The Density Succession dead biomass pools are empty, so fine and coarse fuels are zero.  Add DeadBiomassParameters to the Density Succession input file to model fuels.");
+                    warnedNoDeadBiomass = true;
+                }
+                return;
             }
 
+            doubleFineFuels = PlugIn.ModelCore.GetSiteVar<double>("Succession.FineFuels");
 
-            LadderFuels = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
-            TreeFuels = PlugIn.ModelCore.Landscape.NewSiteVar<int>();
+            // RMS:  Fine fuels to connect to NECN (.FineFuels) vs PnET or Biomass Succession (.Litter)
+            if (doubleFineFuels != null)  // NECN
+            {
+                foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
+                    SiteVars.FineFuels[site] = SiteVars.doubleFineFuels[site];
+            }
+            else  // PnET or Biomass Succession
+            {
+                poolFineFuels = PlugIn.ModelCore.GetSiteVar<Pool>("Succession.Litter");
+                doubleFineFuels = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
+                foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
+                    SiteVars.FineFuels[site] = SiteVars.poolFineFuels[site].Mass;
+            }
 
+        }
+
+        private static double PoolValue(ISiteVar<double> pool, ActiveSite site)
+        {
+            return pool == null ? 0.0 : pool[site];
+        }
+
+        //---------------------------------------------------------------------
+
+        /// <summary>
+        /// Ladder fuels (biomass of ladder fuel species no older than LadderFuelMaxAge) and tree
+        /// fuels (biomass of all live cohorts) at every site for the year's fires, both capped at
+        /// MaximumLadderFuels.  Tree fuels take the place of ladder fuels where a crown fire burns.
+        /// </summary>
+        public static void CalculateLadderAndTreeFuels()
+        {
+            double maxLadderFuels = PlugIn.Parameters.MaxLadderFuels;
             foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
-                SiteVars.LadderFuels[site] = 0;
-                SiteVars.TreeFuels[site] = 0;
-
+            {
+                double ladder = 0.0;
+                double tree = 0.0;
+                SiteCohorts siteCohorts = Cohorts[site];
+                if (siteCohorts != null)
+                {
+                    foreach (ISpeciesCohorts speciesCohorts in siteCohorts)
+                        foreach (ICohort cohort in speciesCohorts)
+                        {
+                            if (PlugIn.Parameters.LadderFuelSpeciesList.Contains(cohort.Species) && cohort.Data.Age <= PlugIn.Parameters.LadderFuelMaxAge)
+                                ladder += cohort.Data.Biomass;
+                            //  [JS] For now, all live tree biomass is crown fuel, as for ladder fuels.  This
+                            //  could be changed to the part of the biomass subject to combustion.
+                            tree += cohort.Data.Biomass;
+                        }
+                }
+                LadderFuels[site] = Math.Min(ladder, maxLadderFuels);
+                TreeFuels[site] = Math.Min(tree, maxLadderFuels);
+            }
         }
 
         //---------------------------------------------------------------------
@@ -180,35 +259,11 @@ namespace Landis.Extension.Scrapple
         {
             get
             {
-                return fineFuels;
+                return doubleFineFuels;
             }
             set
             {
-                fineFuels = value;
-            }
-        }
-        //---------------------------------------------------------------------
-        public static ISiteVar<double> CoarseFuels
-        {
-            get
-            {
-                return coarseFuels;
-            }
-            set
-            {
-                coarseFuels = value;
-            }
-        }
-        //---------------------------------------------------------------------
-        public static ISiteVar<int> LadderFuels
-        {
-            get
-            {
-                return ladderFuels;
-            }
-            set
-            {
-                ladderFuels = value;
+                doubleFineFuels = value;
             }
         }
         //---------------------------------------------------------------------
@@ -263,7 +318,7 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
-
+        
         public static ISiteVar<ushort> GroundSlope
         {
             get {
@@ -288,7 +343,7 @@ namespace Landis.Extension.Scrapple
             }
         }
         //---------------------------------------------------------------------
-        public static ISiteVar<int> SpecialDeadWood
+        public static ISiteVar<int> StandingDeadWood
         {
             get
             {
@@ -323,34 +378,36 @@ namespace Landis.Extension.Scrapple
 
         //---------------------------------------------------------------------
 
-        public static ISiteVar<ISiteCohorts> Cohorts
+        public static ISiteVar<SiteCohorts> Cohorts
         {
             get
             {
                 return cohorts;
             }
         }
+
         //---------------------------------------------------------------------
-        public static ISiteVar<bool> CrownFire
+        /// <summary>
+        /// Coarse fuels (g m-2): Density Succession's FWD and CWD pools.  Null with other
+        /// succession extensions.
+        /// </summary>
+        public static ISiteVar<double> CoarseFuels
         {
-           get
-           {
-               return crownFire;
-           }
+            get
+            {
+                return coarseFuels;
+            }
         }
 
         //---------------------------------------------------------------------
-        public static ISiteVar<int> TreeFuels
+        /// <summary>True at sites that burned as a crown fire this year.</summary>
+        public static ISiteVar<bool> CrownFire
         {
-           get
-           {
-               return treeFuels;
-           }
-           set
-           {
-               treeFuels = value;
-           }
+            get
+            {
+                return crownFire;
+            }
         }
-        ////---------------------------------------------------------------------
+
     }
 }

@@ -9,11 +9,11 @@ using Landis.Library.Metadata;
 using Landis.Utilities;
 using Landis.Core;
 
-namespace Landis.Extension.Scrapple
+namespace Landis.Extension.SocialClimateFire
 {
     public static class MetadataHandler
     {
-
+        
         public static ExtensionMetadata Extension {get; set;}
 
         public static void InitializeMetadata(int Timestep, ICore mCore)
@@ -26,15 +26,15 @@ namespace Landis.Extension.Scrapple
 
             Extension = new ExtensionMetadata(mCore){
                 Name = PlugIn.ExtensionName,
-                TimeInterval = Timestep,
+                TimeInterval = Timestep, 
                 ScenarioReplicationMetadata = scenRep
             };
 
             //---------------------------------------
-            //          table outputs:
+            //          table outputs:   
             //---------------------------------------
 
-            PlugIn.ignitionsLog = new MetadataTable<IgnitionsLog>("scrapple-ignitions-log.csv");
+            PlugIn.ignitionsLog = new MetadataTable<IgnitionsLog>("socialclimatefire-ignitions-log.csv");
 
             OutputMetadata tblOut_igns = new OutputMetadata()
             {
@@ -46,7 +46,7 @@ namespace Landis.Extension.Scrapple
             tblOut_igns.RetriveFields(typeof(IgnitionsLog));
             Extension.OutputMetadatas.Add(tblOut_igns);
 
-            PlugIn.eventLog = new MetadataTable<EventsLog>("scrapple-events-log.csv");
+            PlugIn.eventLog = new MetadataTable<EventsLog>("socialclimatefire-events-log.csv");
 
             OutputMetadata tblOut_events = new OutputMetadata()
             {
@@ -58,7 +58,7 @@ namespace Landis.Extension.Scrapple
             tblOut_events.RetriveFields(typeof(EventsLog));
             Extension.OutputMetadatas.Add(tblOut_events);
 
-            PlugIn.summaryLog = new MetadataTable<SummaryLog>("scrapple-summary-log.csv");
+            PlugIn.summaryLog = new MetadataTable<SummaryLog>("socialclimatefire-summary-log.csv");
 
             OutputMetadata tblSummaryOut_events = new OutputMetadata()
             {
@@ -70,10 +70,10 @@ namespace Landis.Extension.Scrapple
             tblSummaryOut_events.RetriveFields(typeof(SummaryLog));
             Extension.OutputMetadatas.Add(tblSummaryOut_events);
 
+            //---------------------------------------            
+            //          map outputs:         
             //---------------------------------------
-            //          map outputs:
-            //---------------------------------------
-            string[] paths = { @"social-climate-fire", "fire-intensity-{timestep}.img" };
+            string[] paths = { @"social-climate-fire", "fire-intensity-{timestep}.tif" };
             OutputMetadata mapOut_Intensity = new OutputMetadata()
             {
                 Type = OutputType.Map,
@@ -85,19 +85,19 @@ namespace Landis.Extension.Scrapple
             };
             Extension.OutputMetadatas.Add(mapOut_Intensity);
 
-            string[] paths2 = { @"social-climate-fire", "special-dead-wood-{timestep}.img" };
-            OutputMetadata mapOut_SpecialDead = new OutputMetadata()
+            string[] paths2 = { @"social-climate-fire", "snag-dead-wood-{timestep}.tif" };
+            OutputMetadata mapOut_SnagDead = new OutputMetadata()
             {
                 Type = OutputType.Map,
-                Name = "SpecialDeadWood",
+                Name = "SnagDeadWood",
                 FilePath = Path.Combine(paths2),
                 Map_DataType = MapDataType.Continuous,
                 Map_Unit = FieldUnits.g_C_m2,
                 Visualize = true,
             };
-            Extension.OutputMetadatas.Add(mapOut_SpecialDead);
+            Extension.OutputMetadatas.Add(mapOut_SnagDead);
 
-            string[] paths3 = { @"social-climate-fire", "ignitions-type-{timestep}.img" };
+            string[] paths3 = { @"social-climate-fire", "ignitions-type-{timestep}.tif" };
             OutputMetadata mapOut_IgType = new OutputMetadata()
             {
                 Type = OutputType.Map,
@@ -109,7 +109,7 @@ namespace Landis.Extension.Scrapple
             };
             Extension.OutputMetadatas.Add(mapOut_IgType);
 
-            string[] paths4 = { @"social-climate-fire", "fire-spread-probability-{timestep}.img" };
+            string[] paths4 = { @"social-climate-fire", "fire-spread-probability-{timestep}.tif" };
             OutputMetadata mapOut_fireSpread = new OutputMetadata()
             {
                 Type = OutputType.Map,
@@ -121,7 +121,7 @@ namespace Landis.Extension.Scrapple
             };
             Extension.OutputMetadatas.Add(mapOut_fireSpread);
 
-            string[] paths5 = { @"social-climate-fire", "day-of-fire-{timestep}.img" };
+            string[] paths5 = { @"social-climate-fire", "day-of-fire-{timestep}.tif" };
             OutputMetadata mapOut_fireDay = new OutputMetadata()
             {
                 Type = OutputType.Map,
@@ -133,7 +133,7 @@ namespace Landis.Extension.Scrapple
             };
             Extension.OutputMetadatas.Add(mapOut_fireDay);
 
-            string[] paths6 = { @"social-climate-fire", "event-ID-{timestep}.img" };
+            string[] paths6 = { @"social-climate-fire", "event-ID-{timestep}.tif" };
             OutputMetadata mapOut_eventID = new OutputMetadata()
             {
                 Type = OutputType.Map,
@@ -145,7 +145,7 @@ namespace Landis.Extension.Scrapple
             };
             Extension.OutputMetadatas.Add(mapOut_eventID);
 
-            string[] paths7 = { @"social-climate-fire", "fine-fuels-{timestep}.img" };
+            string[] paths7 = { @"social-climate-fire", "fine-fuels-{timestep}.tif" };
             OutputMetadata mapOut_fineFuels = new OutputMetadata()
             {
                 Type = OutputType.Map,
@@ -157,17 +157,59 @@ namespace Landis.Extension.Scrapple
             };
             Extension.OutputMetadatas.Add(mapOut_fineFuels);
 
-            string[] paths8 = { @"social-climate-fire", "coarse-fuels-{timestep}.img" };
-            OutputMetadata mapOut_coarseFuels = new OutputMetadata()
+            if (SiteVars.CoarseFuels != null)
+            {
+                string[] pathsCF = { @"social-climate-fire", "coarse-fuels-{timestep}.tif" };
+                OutputMetadata mapOut_coarseFuels = new OutputMetadata()
+                {
+                    Type = OutputType.Map,
+                    Name = "CoarseFuels",
+                    FilePath = Path.Combine(pathsCF),
+                    Map_DataType = MapDataType.Continuous,
+                    Map_Unit = FieldUnits.g_B_m2,
+                    Visualize = true,
+                };
+                Extension.OutputMetadatas.Add(mapOut_coarseFuels);
+            }
+
+            if (PlugIn.Parameters.CanMinFireIntensity <= 10)
+            {
+                string[] pathsCrown = { @"social-climate-fire", "crown-fire-{timestep}.tif" };
+                OutputMetadata mapOut_crownFire = new OutputMetadata()
+                {
+                    Type = OutputType.Map,
+                    Name = "CrownFire",
+                    FilePath = Path.Combine(pathsCrown),
+                    Map_DataType = MapDataType.Nominal,
+                    Visualize = true,
+                };
+                Extension.OutputMetadatas.Add(mapOut_crownFire);
+            }
+
+            string[] paths8 = { @"social-climate-fire", "fire-dnbr-{timestep}.tif" };
+            OutputMetadata mapOut_dnbr = new OutputMetadata()
             {
                 Type = OutputType.Map,
-                Name = "CoarseFuels",
+                Name = "DNBR",
                 FilePath = Path.Combine(paths8),
-                Map_DataType = MapDataType.Continuous,
-                Map_Unit = FieldUnits.g_C_m2,
+                Map_DataType = MapDataType.Ordinal,
+                Map_Unit = FieldUnits.None,
                 Visualize = true,
             };
-            Extension.OutputMetadatas.Add(mapOut_CoarseFuels);
+            Extension.OutputMetadatas.Add(mapOut_dnbr);
+
+            string[] paths10 = { @"social-climate-fire", "biomass-mortality-{timestep}.tif" };
+            OutputMetadata mapOut_biomass_mortality = new OutputMetadata()
+            {
+                Type = OutputType.Map,
+                Name = "BiomassMortality",
+                FilePath = Path.Combine(paths10),
+                Map_DataType = MapDataType.Continuous,
+                Map_Unit = FieldUnits.g_B_m2,
+                Visualize = true,
+            };
+            Extension.OutputMetadatas.Add(mapOut_biomass_mortality);
+
 
             //---------------------------------------
             MetadataProvider mp = new MetadataProvider(Extension);

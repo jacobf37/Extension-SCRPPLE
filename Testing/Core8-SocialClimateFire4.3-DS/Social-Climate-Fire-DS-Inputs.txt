@@ -1,0 +1,79 @@
+LandisData  "Social Climate Fire DS"
+
+>> Test inputs for the Density Succession build; not calibrated values.
+
+Timestep                            1
+
+Species_CSV_File	Fire_Spp_Table.csv
+
+AccidentalIgnitionsMap     ignition.tif
+LightningIgnitionsMap      ignition.tif
+RxIgnitionsMap             ignition.tif
+
+AccidentalSuppressionMap	suppression.tif
+LightningSuppressionMap		suppression.tif
+RxSuppressionMap		suppression.tif
+
+GroundSlopeMap         groundslope.tif
+UphillSlopeAzimuthMap  uphill.tif
+ClayMap                clay.tif
+
+LightningIgnitionsB0   -4.0
+LightningIgnitionsB1   0.05
+AccidentalIgnitionsB0  -4.0
+AccidentalIgnitionsB1  0.05
+
+IgnitionDistribution Poisson
+
+MaximumFineFuels 500.0
+MaximumLadderFuels 10000     << g m-2; also the cap on crown (tree) fuels
+MaximumCoarseFuels 3000      << g m-2 of FWD + CWD
+MinimumCanFireIntensity 5    << crown fires at intensity 5 and above
+
+MaximumRxWindSpeed 80.0
+MaximumRxFireIntensity 1
+NumberRxAnnualFires 0
+NumberRxDailyFires 1
+FirstDayRxFires 2
+LastDayRxFires 300
+TargetRxSize 40
+
+MaximumSpreadAreaB0	100
+MaximumSpreadAreaB1	0.5
+MaximumSpreadAreaB2	0.5
+
+SpreadProbabilityB0 -1.79
+SpreadProbabilityB1 0.06
+SpreadProbabilityB2  -0.915
+SpreadProbabilityB3 0.0126
+SpreadProbabilityB4 0.5     << coarse fuel fraction
+
+SiteMortalityLink inverse
+SiteMortalityB0  -0.0035  << lowered to reach crown fire intensities in this test
+SiteMortalityB1   0.00050
+SiteMortalityB2  -0.000010
+SiteMortalityB3 -0.0002200
+SiteMortalityB4  -0.00000050
+SiteMortalityB5 -0.002
+SiteMortalityB6 -0.0000001
+SiteMortalityB7 -0.00001
+SiteMortalityB8 -0.002
+
+CohortMortalityB0 -0.703
+CohortMortalityB1 -0.9908
+CohortMortalityB2  0.009
+
+LadderFuelMaxAge 40
+LadderFuelSpeciesList
+AbieConc AbieMagn PinuJeff PinuCont
+
+SuppressionMaxWindSpeed 100
+Suppression_CSV_File Example_Suppression_Input.csv
+
+DeadWoodTable
+PinuJeff  22
+CaloDecu  33
+PinuCont  38
+PinuLamb  27
+AbieMagn  28
+AbieConc  29

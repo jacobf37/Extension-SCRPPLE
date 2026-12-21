@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Landis.Extension.SocialClimateFire</RootNamespace>
+    <AssemblyName>Landis.Extension.SocialClimateFire-v4-DS</AssemblyName>
+    <AssemblyTitle>Landis.Extension.SocialClimateFire-v4-DS</AssemblyTitle>
+    <AssemblyCopyright>Landis-II-Foundation</AssemblyCopyright>
+    <AssemblyVersion>4.3</AssemblyVersion>
+    <Version>4.3</Version>
+    <FileVersion>4.3</FileVersion>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <RepositoryUrl>https://github.com/LANDIS-II-Foundation/Extension-SCRAPPLE</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <NeutralLanguage>English</NeutralLanguage>
+    <Authors>Robert Scheller, Zachary Robbins, Todd Hawbaker, Paul Henne, Alec Kretchun</Authors>
+    <Product>Landis.Extension.SocialClimateFire-v4-DS</Product>
+    <Copyright>Landis-II-Foundation</Copyright>
+    <Company>LANDIS-II Foundation</Company>
+    <Description>Social Climate Fire (SCRPPLE) for Density Succession</Description>
+    <PackageReleaseNotes>Core v8 update, with Density Succession fuels and crown fire</PackageReleaseNotes>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <PackageTags>LANDIS-II;Landis;Extension;fire;suppression;ignitions;spread</PackageTags>
+    <PackageLicenseUrl>https://github.com/LANDIS-II-Foundation/Extension-SCRAPPLE/blob/master/LICENSE</PackageLicenseUrl>
+    <PackageProjectUrl>http://www.landis-ii.org</PackageProjectUrl>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <OutputPath>..\..\Core-Model-v8\build\Release\extensions</OutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <OutputPath>..\deploy\release</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Landis.Core" Version="3.0.1" />
+  </ItemGroup>
+
+  <!-- Support libraries: repos\Support-Library-Dlls-v8 (lib\support_libs_download.ps1 fetches the same DLLs into lib). -->
+  <ItemGroup>
+    <Reference Include="Ether.WeightedSelector">
+      <HintPath>..\..\Support-Library-Dlls-v8\Ether.WeightedSelector.dll</HintPath>
+    </Reference>
+    <Reference Include="Landis.Library.Climate-v6">
+      <HintPath>..\..\Support-Library-Dlls-v8\Landis.Library.Climate-v6.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Landis.Library.Metadata-v2">
+      <HintPath>..\..\Support-Library-Dlls-v8\Landis.Library.Metadata-v2.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Landis.Library.Parameters-v2">
+      <HintPath>..\..\Support-Library-Dlls-v8\Landis.Library.Parameters-v2.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Landis.Library.UniversalCohorts-v2">
+      <HintPath>..\..\Support-Library-Dlls-v8\Landis.Library.UniversalCohorts-v2.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
