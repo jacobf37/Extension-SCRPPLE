@@ -52,7 +52,7 @@ SpreadProbabilityB4 0.5     << coarse fuel fraction
 SiteMortalityLink inverse
 SiteMortalityB0  -0.0035  << lowered to reach crown fire intensities in this test
 SiteMortalityB1   0.00050
-SiteMortalityB2  -0.000010
+SiteMortalityB2  -0.0000010   << previous year PET (mm); v7 value -0.000010 was fitted with PET in cm
 SiteMortalityB3 -0.0002200
 SiteMortalityB4  -0.00000050
 SiteMortalityB5 -0.002
