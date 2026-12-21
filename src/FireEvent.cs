@@ -416,7 +416,7 @@ namespace Landis.Extension.SocialClimateFire
 
             // [JS] A site burns as a crown fire when its intensity is high enough.  A crown fire that
             // spread to this site from a neighbor fails here if the site's intensity is too low.
-            SiteVars.CrownFire[site] = SiteVars.Intensity[site] >= PlugIn.Parameters.CanMinFireIntensity;
+            SiteVars.CrownFire[site] = SiteVars.Intensity[site] >= PlugIn.Parameters.CanMinFireIntensity && CanCrown(site);  // treeless sites cannot crown
 
             SiteVars.DNBR[site] = this.SiteMortality;
             SiteVars.TypeOfIginition[site] = (int)this.IgnitionType;
@@ -469,6 +469,12 @@ namespace Landis.Extension.SocialClimateFire
             //// CohortAge  The age of the cohort
             double BarkThickness = (MaxBarkThickness * cohort.Data.Age) / (cohort.Data.Age + AgeDBH);
 
+            // [JS] Density cohorts carry their DBH (cm): with a BarkThicknessCoefficient column, bark
+            // thickness is the coefficient x DBH, capped at MaximumBarkThickness, instead of the age curve.
+            double dbh;
+            if (PlugIn.Parameters.HasBarkThicknessCoefficients && TryGetDiameter(cohort, out dbh))
+                BarkThickness = Math.Min(PlugIn.Parameters.BarkThicknessCoefficient[cohort.Species] * dbh, MaxBarkThickness);
+
             double Pm = Math.Exp(Beta_naught_m + (Beta_Bark * BarkThickness) + (Beta_Site_Mortality * SiteMortality));
 
             double probabilityMortality = Pm / (1.0 + Pm);
@@ -505,6 +511,28 @@ namespace Landis.Extension.SocialClimateFire
 
         }
 
+
+        /// <summary>
+        /// The DBH (cm) of a cohort that carries one: Density Succession's cohorts have a
+        /// "Diameter" additional parameter.
+        /// </summary>
+        private static bool TryGetDiameter(ICohort cohort, out double dbh)
+        {
+            dbh = 0;
+            var p = cohort.Data.AdditionalParameters as IDictionary<string, object>;
+            object value;
+            if (p == null || !p.TryGetValue("Diameter", out value) || value == null)
+                return false;
+            try { dbh = System.Convert.ToDouble(value); }
+            catch (Exception) { return false; }
+            return dbh > 0;
+        }
+
+        /// <summary>True when a site has enough tree fuels to burn as a crown fire.</summary>
+        private static bool CanCrown(ActiveSite site)
+        {
+            return SiteVars.TreeFuels != null && SiteVars.TreeFuels[site] > PlugIn.Parameters.MinCrownFireTreeFuels;
+        }
 
         private bool CanSpread(ActiveSite site, ActiveSite sourceSite, int day, double fireWeatherIndex, double effectiveWindSpeed, double distanceWeight)
         {
@@ -597,7 +625,7 @@ namespace Landis.Extension.SocialClimateFire
 
             // [JS] Crown fire spread from a crown fire source site.  For now the maximum fuel effect
             // (1.0 x B2) is the same for surface and crown fires, with tree fuels in place of fine fuels.
-            if (SiteVars.CrownFire[sourceSite])
+            if (SiteVars.CrownFire[sourceSite] && CanCrown(site))  // [JS] crown spread needs tree fuels at the site
             {
                 double Pspread_canopy = Math.Pow(Math.E, -1.0 * (spreadB0 + (spreadB1 * fireWeatherIndex) + (spreadB2 * treeFuelProp) + (spreadB3 * effectiveWindSpeed)));
                 Pspread_canopy = 1.0 / (1.0 + Pspread_canopy);

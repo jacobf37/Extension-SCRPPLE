@@ -657,7 +657,7 @@ namespace Landis.Extension.SocialClimateFire
                 }
             }
 
-            //  Density Succession: coarse fuels (FWD + CWD pools, g m-2) at the start of the year.
+            //  Density Succession: coarse fuels (CWD1-3 pools, g m-2) at the start of the year.
             if (SiteVars.CoarseFuels != null)
             {
                 string[] pathsCF = { "social-climate-fire", "coarse-fuels-{timestep}.tif" };

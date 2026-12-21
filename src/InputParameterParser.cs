@@ -72,6 +72,14 @@ namespace Landis.Extension.SocialClimateFire
                 ISpecies species = ReadSpecies(System.Convert.ToString(row["SpeciesCode"]));
                 parameters.AgeDBH[species] = System.Convert.ToDouble(row["AgeDBH"]);
                 parameters.MaximumBarkThickness[species] = System.Convert.ToDouble(row["MaximumBarkThickness"]);
+                if (speciesTable.Columns.Contains("BarkThicknessCoefficient"))
+                {
+                    double coef = System.Convert.ToDouble(row["BarkThicknessCoefficient"]);
+                    if (coef < 0)
+                        throw new InputValueException(coef.ToString(), "BarkThicknessCoefficient must be >= 0");
+                    parameters.BarkThicknessCoefficient[species] = coef;
+                    parameters.HasBarkThicknessCoefficients = true;
+                }
             }
 
             InputVar<string> humanIgnitionsMapFile = new InputVar<string>("AccidentalIgnitionsMap");
@@ -337,6 +345,14 @@ namespace Landis.Extension.SocialClimateFire
                 parameters.CanMinFireIntensity = minCFI.Value;
                 if (minCFI.Value <= 10 && parameters.MaxLadderFuels == double.MaxValue)
                     throw new InputValueException(minCFI.Value.String, "MaximumLadderFuels is required for crown fires (MinimumCanFireIntensity 10 or less)");
+            }
+
+            InputVar<double> minCrownTF = new InputVar<double>("MinimumCrownFireTreeFuels");
+            if (ReadOptionalVar(minCrownTF))
+            {
+                if (minCrownTF.Value < 0)
+                    throw new InputValueException(minCrownTF.Value.String, "MinimumCrownFireTreeFuels must be >= 0");
+                parameters.MinCrownFireTreeFuels = minCrownTF.Value;
             }
 
             InputVar<double> maxRxWS = new InputVar<double>("MaximumRxWindSpeed");

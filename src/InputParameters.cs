@@ -38,6 +38,9 @@ namespace Landis.Extension.SocialClimateFire
         double MaxCoarseFuels { get; set; }
         double MaxLadderFuels { get; set; }
         int CanMinFireIntensity { get; set; }
+        double MinCrownFireTreeFuels { get; set; }
+        Landis.Library.Parameters.Species.AuxParm<double> BarkThicknessCoefficient { get; }
+        bool HasBarkThicknessCoefficients { get; set; }
         double SpreadProbabilityB4 { get; set; }
         string SiteMortalityLink { get; set; }
         double SiteMortalityB7 { get; set; }
@@ -446,6 +449,13 @@ namespace Landis.Extension.SocialClimateFire
         public double MaxLadderFuels { get; set; } = double.MaxValue;
         /// <summary>Lowest site intensity (1-10) that makes a crown fire; 11 = no crown fires.</summary>
         public int CanMinFireIntensity { get; set; } = 11;
+        /// <summary>A site crowns only if its tree fuels (g m-2) are above this; 0 = any trees.</summary>
+        public double MinCrownFireTreeFuels { get; set; } = 0.0;
+        /// <summary>Bark thickness (cm) per cm of DBH, by species (optional CSV column).</summary>
+        public Landis.Library.Parameters.Species.AuxParm<double> BarkThicknessCoefficient { get { return barkThicknessCoefficient; } }
+        private Landis.Library.Parameters.Species.AuxParm<double> barkThicknessCoefficient;
+        /// <summary>True when the species table has a BarkThicknessCoefficient column.</summary>
+        public bool HasBarkThicknessCoefficients { get; set; }
         /// <summary>Spread coefficient for the coarse fuel fraction.</summary>
         public double SpreadProbabilityB4 { get; set; } = 0.0;
         /// <summary>Link function of the site mortality model: inverse, identity or log.</summary>
@@ -881,6 +891,7 @@ namespace Landis.Extension.SocialClimateFire
             dynamicSuppression = new List<IDynamicSuppressionMap>();
             ageDBH = new Landis.Library.Parameters.Species.AuxParm<double>(speciesDataset);
             maximumBarkThickness = new Landis.Library.Parameters.Species.AuxParm<double>(speciesDataset);
+            barkThicknessCoefficient = new Landis.Library.Parameters.Species.AuxParm<double>(speciesDataset);
 
         }
         //---------------------------------------------------------------------

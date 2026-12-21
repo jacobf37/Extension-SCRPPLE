@@ -25,10 +25,11 @@ AccidentalIgnitionsB1  0.05
 
 IgnitionDistribution Poisson
 
-MaximumFineFuels 500.0
+MaximumFineFuels 2500.0     << g m-2 of litter + FWD
 MaximumLadderFuels 10000     << g m-2; also the cap on crown (tree) fuels
-MaximumCoarseFuels 3000      << g m-2 of FWD + CWD
+MaximumCoarseFuels 3000      << g m-2 of CWD1-3
 MinimumCanFireIntensity 5    << crown fires at intensity 5 and above
+MinimumCrownFireTreeFuels 500  << g m-2; sites with less tree biomass cannot crown
 
 MaximumRxWindSpeed 80.0
 MaximumRxFireIntensity 1

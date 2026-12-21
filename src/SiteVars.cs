@@ -109,8 +109,8 @@ namespace Landis.Extension.SocialClimateFire
         /// </summary>
         public static void InitializeDisturbances()
         {
-            // Density Succession: fuels come from its dead biomass pools (g m-2).  Fine fuels are
-            // the litter pool; coarse fuels are the woody debris pools (FWD + CWD1-3).  Density
+            // Density Succession: fuels come from its dead biomass pools (g m-2).  Fine fuels are litter
+            // + FWD (fine wood carries surface fire like litter); coarse fuels are CWD1-3.  Density
             // Succession also registers "Succession.FineFuels", but that is not a fuel pool, so
             // the pools are checked first.  The values are read at the start of each year.
             litterPool = PlugIn.ModelCore.GetSiteVar<double>("Succession.Litter_Pool");
@@ -129,9 +129,8 @@ namespace Landis.Extension.SocialClimateFire
                 double totalDeadBiomass = 0.0;
                 foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
                 {
-                    densityFineFuels[site] = litterPool[site];
-                    coarseFuels[site] = PoolValue(fwdPool, site) + PoolValue(cwd1Pool, site)
-                                      + PoolValue(cwd2Pool, site) + PoolValue(cwd3Pool, site);
+                    densityFineFuels[site] = litterPool[site] + PoolValue(fwdPool, site);
+                    coarseFuels[site] = PoolValue(cwd1Pool, site) + PoolValue(cwd2Pool, site) + PoolValue(cwd3Pool, site);
                     totalDeadBiomass += densityFineFuels[site] + coarseFuels[site];
                 }
                 if (totalDeadBiomass <= 0.0 && PlugIn.ModelCore.CurrentTime > 0 && !warnedNoDeadBiomass)
