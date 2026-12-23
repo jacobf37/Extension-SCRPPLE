@@ -70,6 +70,21 @@ namespace Landis.Extension.SocialClimateFire
             tblSummaryOut_events.RetriveFields(typeof(SummaryLog));
             Extension.OutputMetadatas.Add(tblSummaryOut_events);
 
+            if (PlugIn.Parameters.RxZoneTargets.Count > 0 || PlugIn.Parameters.RxHarvestTargets.Count > 0)
+            {
+                PlugIn.rxZonesLog = new MetadataTable<RxZonesLog>("socialclimatefire-rx-zones-log.csv");
+
+                OutputMetadata tblOut_rxZones = new OutputMetadata()
+                {
+                    Type = OutputType.Table,
+                    Name = "ClimateFireRxZonesLog",
+                    FilePath = PlugIn.rxZonesLog.FilePath,
+                    Visualize = false,
+                };
+                tblOut_rxZones.RetriveFields(typeof(RxZonesLog));
+                Extension.OutputMetadatas.Add(tblOut_rxZones);
+            }
+
             //---------------------------------------            
             //          map outputs:         
             //---------------------------------------

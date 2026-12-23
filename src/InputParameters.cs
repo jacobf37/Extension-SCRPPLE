@@ -62,6 +62,10 @@ namespace Landis.Extension.SocialClimateFire
         int RxLastDayFire { get; set; }
         int RxTargetSize { get; set; }
         string RxZonesMap { get; set; }
+        List<RxZoneTarget> RxZoneTargets { get; }
+        string RxHarvestMaps { get; set; }
+        List<RxZoneTarget> RxHarvestTargets { get; }
+        bool RxLimitMortality { get; set; }
         int BurningSitesThreshold { get; set; }
 
         double MaximumSpreadAreaB0 { get; set; }
@@ -145,6 +149,8 @@ namespace Landis.Extension.SocialClimateFire
         private int lastDayRx;
         private int targetRxSize;
         private string rxZoneMap;
+        private List<RxZoneTarget> rxZoneTargets = new List<RxZoneTarget>();
+        private List<RxZoneTarget> rxHarvestTargets = new List<RxZoneTarget>();
         private int burningSitesThreshold;
 
         private double maximumSpreadAreaB0;
@@ -611,6 +617,24 @@ namespace Landis.Extension.SocialClimateFire
             }
         }
         //---------------------------------------------------------------------
+        /// <summary>Prescribed burn targets by zone (optional table; empty = none).</summary>
+        public List<RxZoneTarget> RxZoneTargets
+        {
+            get { return rxZoneTargets; }
+        }
+
+        /// <summary>Name template of the prescription maps of a harvest extension (null = not used).</summary>
+        public string RxHarvestMaps { get; set; }
+
+        /// <summary>Prescribed burn targets for harvested sites, by prescription map code (empty = none).</summary>
+        public List<RxZoneTarget> RxHarvestTargets
+        {
+            get { return rxHarvestTargets; }
+        }
+
+        /// <summary>Whether MaximumRxFireIntensity also limits the tree mortality of prescribed fires.</summary>
+        public bool RxLimitMortality { get; set; }
+
         public string RxZonesMap
         {
             get

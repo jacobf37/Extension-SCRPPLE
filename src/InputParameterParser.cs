@@ -387,6 +387,10 @@ namespace Landis.Extension.SocialClimateFire
             ReadVar(maxRxFI);
             parameters.RxMaxFireIntensity = maxRxFI.Value;
 
+            InputVar<bool> limitRxMortality = new InputVar<bool>("LimitRxFireMortality");
+            if (ReadOptionalVar(limitRxMortality))
+                parameters.RxLimitMortality = limitRxMortality.Value;
+
             InputVar<int> nrxf_a = new InputVar<int>("NumberRxAnnualFires");
             ReadVar(nrxf_a);
             parameters.RxNumberAnnualFires = nrxf_a.Value;
@@ -412,6 +416,28 @@ namespace Landis.Extension.SocialClimateFire
                 parameters.RxZonesMap = rzn.Value;
             else
                 parameters.RxZonesMap = null;
+
+            if (ReadOptionalName("RxZoneTargets"))
+            {
+                if (parameters.RxZonesMap == null)
+                    throw new InputValueException("RxZoneTargets", "The RxZoneTargets table needs an RxZonesMap");
+                ReadRxZoneTargets(parameters.RxZoneTargets, false);
+            }
+
+            InputVar<string> rxHarvestMaps = new InputVar<string>("RxHarvestMaps");
+            if (ReadOptionalVar(rxHarvestMaps))
+            {
+                ValidatePath(rxHarvestMaps.Value);
+                MapNames.CheckTemplateVars(rxHarvestMaps.Value.Actual);
+                parameters.RxHarvestMaps = rxHarvestMaps.Value;
+                ReadName("RxHarvestTargets");
+                ReadRxZoneTargets(parameters.RxHarvestTargets, true);
+                foreach (RxZoneTarget target in parameters.RxHarvestTargets)
+                    if (parameters.RxZoneTargets.Exists(z => z.Name == target.Name))
+                        throw new InputValueException(target.Name, "The name {0} is in both RxZoneTargets and RxHarvestTargets", target.Name);
+                if (parameters.RxHarvestTargets.Count == 0)
+                    throw new InputValueException("RxHarvestTargets", "The RxHarvestTargets table is empty");
+            }
 
             // -------------------------------------------------------------
             InputVar<double> maxSA0 = new InputVar<double>("MaximumSpreadAreaB0");
@@ -639,6 +665,83 @@ namespace Landis.Extension.SocialClimateFire
                 GetNextLine();
             }
             return parameters; 
+        }
+        //---------------------------------------------------------------------
+
+        /// <summary>
+        /// Reads the prescribed burn targets, one zone per line:
+        ///   Name   AnnualTarget (% of the zone per year)   BurnSize (ha)   MapCodes (such as 201 203 301-341)
+        /// For harvested sites, the target is the share of the sites to burn after each harvest map, and
+        /// the number of years to spread that over comes before the map codes.
+        /// </summary>
+        private void ReadRxZoneTargets(List<RxZoneTarget> targets, bool harvest)
+        {
+            Percentage p = new Percentage();  // makes sure that Percentage is registered with InputValues
+            InputVar<string> name = new InputVar<string>("Prescribed Burn Zone");
+            InputVar<Percentage> annual = new InputVar<Percentage>(harvest ? "Share of Harvested Sites" : "Annual Target");
+            InputVar<int> years = new InputVar<int>("Years");
+            InputVar<double> size = new InputVar<double>("Burn Size");
+            InputVar<string> codes = new InputVar<string>("Map Codes");
+            HashSet<string> names = new HashSet<string>();
+            Dictionary<int, string> zoneOfCode = new Dictionary<int, string>();
+
+            while (!AtEndOfInput && CurrentName != "MaximumSpreadAreaB0" && CurrentName != "RxHarvestMaps")
+            {
+                StringReader currentLine = new StringReader(CurrentLine);
+                RxZoneTarget target = new RxZoneTarget();
+
+                ReadValue(name, currentLine);
+                target.Name = name.Value.Actual;
+                if (!names.Add(target.Name))
+                    throw new InputValueException(name.Value.String, "The prescribed burn zone {0} is in the table twice", target.Name);
+
+                ReadValue(annual, currentLine);
+                target.Fraction = (double)annual.Value.Actual;
+                if (target.Fraction < 0.0 || target.Fraction > 1.0)
+                    throw new InputValueException(annual.Value.String, "The target must be between 0% and 100%");
+
+                ReadValue(size, currentLine);
+                target.BurnSize = size.Value.Actual;
+                if (target.BurnSize <= 0.0)
+                    throw new InputValueException(size.Value.String, "The burn size must be > 0 (hectares)");
+
+                if (harvest)
+                {
+                    ReadValue(years, currentLine);
+                    target.Years = years.Value.Actual;
+                    if (target.Years < 1)
+                        throw new InputValueException(years.Value.String, "The number of years must be at least 1");
+                }
+
+                TextReader.SkipWhitespace(currentLine);
+                if (currentLine.Peek() == -1)
+                    throw new InputValueException(target.Name, "The prescribed burn zone {0} has no map codes", target.Name);
+                while (currentLine.Peek() != -1)
+                {
+                    ReadValue(codes, currentLine);
+                    string text = codes.Value.Actual;
+                    string[] ends = text.Split('-');
+                    int first, last = 0;
+                    bool valid = int.TryParse(ends[0], out first) && ends.Length <= 2;
+                    if (valid && ends.Length == 2)
+                        valid = int.TryParse(ends[1], out last) && last >= first;
+                    else
+                        last = first;
+                    if (!valid || first < 0)
+                        throw new InputValueException(text, "{0} is not a map code or a range of map codes such as 201-241", text);
+                    for (int code = first; code <= last; code++)
+                    {
+                        if (zoneOfCode.ContainsKey(code))
+                            throw new InputValueException(text, "Map code {0} is already in prescribed burn zone {1}", code, zoneOfCode[code]);
+                        zoneOfCode[code] = target.Name;
+                        target.MapCodes.Add(code);
+                    }
+                    TextReader.SkipWhitespace(currentLine);
+                }
+
+                targets.Add(target);
+                GetNextLine();
+            }
         }
         //---------------------------------------------------------------------
 

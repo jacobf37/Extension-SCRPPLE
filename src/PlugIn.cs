@@ -26,6 +26,7 @@ namespace Landis.Extension.SocialClimateFire
         public static MetadataTable<EventsLog> eventLog;
         public static MetadataTable<SummaryLog> summaryLog;
         public static MetadataTable<IgnitionsLog> ignitionsLog;
+        public static MetadataTable<RxZonesLog> rxZonesLog;
         public WeightedSelector<ActiveSite> weightedRxSites;
         public WeightedSelector<ActiveSite> weightedAccidentalSites;
         public WeightedSelector<ActiveSite> weightedLightningSites;
@@ -52,6 +53,7 @@ namespace Landis.Extension.SocialClimateFire
         private List<IDynamicIgnitionMap> dynamicLightningIgns;
         private List<IDynamicIgnitionMap> dynamicAccidentalIgns;
         private List<IDynamicSuppressionMap> dynamicSuppress;
+        private RxZoneProgram rxZoneProgram;  // null without prescribed burn targets
 
         public static IgnitionDistribution IgnitionDist = IgnitionDistribution.Poisson;
 
@@ -106,6 +108,8 @@ namespace Landis.Extension.SocialClimateFire
                                  Parameters.LighteningSuppressionMap, Parameters.AccidentalSuppressionMap, Parameters.RxSuppressionMap);
             if (Parameters.RxZonesMap != null)
                 MapUtility.ReadMap(Parameters.RxZonesMap, SiteVars.RxZones);
+            if (Parameters.RxZoneTargets.Count > 0 || Parameters.RxHarvestTargets.Count > 0)
+                rxZoneProgram = new RxZoneProgram(Parameters.RxZoneTargets, Parameters.RxHarvestTargets, Parameters.RxHarvestMaps);
             MetadataHandler.InitializeMetadata(Parameters.Timestep, ModelCore);
 
             sitesPerClimateRegion = new Dictionary<int, int>();
@@ -219,6 +223,8 @@ namespace Landis.Extension.SocialClimateFire
             modelCore.UI.WriteLine("   Next, loop through each day to start fires...");
 
             int numAnnualRxFires = Parameters.RxNumberAnnualFires;
+            if (rxZoneProgram != null)
+                rxZoneProgram.StartYear(PlugIn.ModelCore.CurrentTime);
 
             for (int day = 0; day < DaysPerYear; ++day)
             {
@@ -315,7 +321,7 @@ namespace Landis.Extension.SocialClimateFire
                 //PlugIn.ModelCore.UI.WriteLine("   Generating prescribed fires...");
 
                 if (numRxSites > 0 &&
-                    numAnnualRxFires > 0 &&
+                    (numAnnualRxFires > 0 || rxZoneProgram != null) &&
                     landscapeAverageFireWeatherIndex > Parameters.RxMinFireWeatherIndex &&
                     landscapeAverageFireWeatherIndex < Parameters.RxMaxFireWeatherIndex &&
                     landscapeAverageTemperature < Parameters.RxMaxTemperature &&
@@ -330,7 +336,20 @@ namespace Landis.Extension.SocialClimateFire
                     int maxIgnitionFailures = 20;
                     int actualIgnitionFailures = 0;
 
-                    while (numAnnualRxFires > 0 && maxNumDailyRxFires > 0)
+                    if (rxZoneProgram != null)
+                    {
+                        //  Zone targets decide where and how much to burn; the daily number is for the whole landscape.
+                        ActiveSite start;
+                        int burnSites;
+                        while (actualNumRxFires < maxNumDailyRxFires && rxZoneProgram.TrySelect(out start, out burnSites))
+                        {
+                            FireEvent burn = IgniteEvent(IgnitionType.Rx, start, day, burnSites);
+                            rxZoneProgram.RecordBurn(start, burn.TotalSitesBurned);
+                            actualNumRxFires++;
+                            fire = true;
+                        }
+                    }
+                    else while (numAnnualRxFires > 0 && maxNumDailyRxFires > 0)
                     {
                         ActiveSite site = weightedRxSites.Select();
 
@@ -360,6 +379,8 @@ namespace Landis.Extension.SocialClimateFire
             WriteMaps(PlugIn.ModelCore.CurrentTime);
 
             WriteSummaryLog(PlugIn.ModelCore.CurrentTime);
+            if (rxZoneProgram != null)
+                rxZoneProgram.EndYear(PlugIn.ModelCore.CurrentTime);
 
             if (isDebugEnabled)
                 modelCore.UI.WriteLine("Done running extension");
@@ -371,14 +392,22 @@ namespace Landis.Extension.SocialClimateFire
         {
             if (SiteVars.Disturbed[site])
                 return false;
-            FireEvent fireEvent = FireEvent.Initiate(site, modelCore.CurrentTime, day, ignitionType);
+            IgniteEvent(ignitionType, site, day, 0);
+            return true;
+        }
+
+        //---------------------------------------------------------------------
+        // Burns a fire and adds it to the year's totals.  maxSites > 0 limits a prescribed fire to that many sites.
+        private static FireEvent IgniteEvent(IgnitionType ignitionType, ActiveSite site, int day, int maxSites)
+        {
+            FireEvent fireEvent = FireEvent.Initiate(site, modelCore.CurrentTime, day, ignitionType, maxSites);
 
             totalBurnedSites[(int)ignitionType] += fireEvent.TotalSitesBurned;
             numberOfFire[(int)ignitionType]++;
             totalBiomassMortality[(int)ignitionType] += (int)fireEvent.TotalBiomassMortality;
             dNBR[(int)ignitionType] += (int)fireEvent.SiteMortality;
 
-            return true;
+            return fireEvent;
         }
 
         //---------------------------------------------------------------------

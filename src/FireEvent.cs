@@ -60,6 +60,7 @@ namespace Landis.Extension.SocialClimateFire
         public int TotalSitesBurned;
         public int MaxSpreadArea;
         public int BurningSitesThreshold;
+        private int maxRxSites;  // size of a prescribed fire with zone targets; 0 = use TargetRxSize
 
         //public Dictionary<int, int> spreadArea;
 
@@ -132,7 +133,7 @@ namespace Landis.Extension.SocialClimateFire
         }
 
         //---------------------------------------------------------------------
-        public static FireEvent Initiate(ActiveSite initiationSite, int timestep, int day, IgnitionType ignitionType)
+        public static FireEvent Initiate(ActiveSite initiationSite, int timestep, int day, IgnitionType ignitionType, int maxRxSites = 0)
         {
             //PlugIn.ModelCore.UI.WriteLine("  Fire Event initiated.  Day = {0}, IgnitionType = {1}.", day, ignitionType);
 
@@ -140,6 +141,7 @@ namespace Landis.Extension.SocialClimateFire
                 PlugIn.ModelCore.UI.WriteLine("   Fire event started at {0} ...", initiationSite.Location);
 
             FireEvent fireEvent = new FireEvent(initiationSite, day, ignitionType);
+            fireEvent.maxRxSites = maxRxSites;
             PlugIn.EventID++;
 
             ActiveSite[] initialSites = new ActiveSite[2];
@@ -194,7 +196,17 @@ namespace Landis.Extension.SocialClimateFire
 
                 // DAY OF FIRE *****************************
                 //      Calculate spread-area-max 
-                if (this.IgnitionType == IgnitionType.Rx)
+                if (this.IgnitionType == IgnitionType.Rx && this.maxRxSites > 0)
+                {
+                    if (this.TotalSitesBurned >= this.maxRxSites)
+                    {
+                        //  The sites still waiting did not burn: leave them free for other fires this year.
+                        foreach (ActiveSite[] waiting in fireSites.Where(w => SiteVars.Intensity[w[0]] == 0))
+                            SiteVars.Disturbed[waiting[0]] = false;
+                        return;
+                    }
+                }
+                else if (this.IgnitionType == IgnitionType.Rx)
                 {
                     if ((this.TotalSitesBurned * PlugIn.ModelCore.CellArea) > PlugIn.Parameters.RxTargetSize)
                         return;
@@ -396,6 +408,10 @@ namespace Landis.Extension.SocialClimateFire
 
             siteMortality = Math.Max(siteMortality, 0.0);  // In the long-run, this shouldn't be necessary.  But useful for testing.
 
+            //  Optional: the intensity limit of prescribed fires also limits their tree mortality.
+            if (this.IgnitionType == IgnitionType.Rx && PlugIn.Parameters.RxLimitMortality)
+                siteMortality = Math.Min(siteMortality, PlugIn.Parameters.RxMaxFireIntensity * 100);
+
             int siteCohortsKilled = 0;
             this.MeanDNBR += (int) siteMortality;
             this.MeanWaterDeficit += WaterDeficit;
@@ -538,7 +554,7 @@ namespace Landis.Extension.SocialClimateFire
         {
             bool spread = false;
 
-            if (this.IgnitionType == IgnitionType.Rx && PlugIn.Parameters.RxZonesMap != null && SiteVars.RxZones[site] != SiteVars.RxZones[sourceSite])
+            if (this.IgnitionType == IgnitionType.Rx && (PlugIn.Parameters.RxZonesMap != null || PlugIn.Parameters.RxHarvestMaps != null) && SiteVars.RxZones[site] != SiteVars.RxZones[sourceSite])
             {
                 //PlugIn.ModelCore.UI.WriteLine("  Fire spread zone limitation.  Spread not allowed to new site");
                 return false;
