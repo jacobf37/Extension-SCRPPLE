@@ -4,7 +4,6 @@ using Landis.SpatialModeling;
 using Landis.Library.Climate;
 using Landis.Core;
 using Landis.Library.Metadata;
-using Ether.WeightedSelector;  
 
 using System;
 using System.Collections.Generic;
@@ -27,9 +26,9 @@ namespace Landis.Extension.SocialClimateFire
         public static MetadataTable<SummaryLog> summaryLog;
         public static MetadataTable<IgnitionsLog> ignitionsLog;
         public static MetadataTable<RxZonesLog> rxZonesLog;
-        public WeightedSelector<ActiveSite> weightedRxSites;
-        public WeightedSelector<ActiveSite> weightedAccidentalSites;
-        public WeightedSelector<ActiveSite> weightedLightningSites;
+        public IgnitionSelector<ActiveSite> weightedRxSites;
+        public IgnitionSelector<ActiveSite> weightedAccidentalSites;
+        public IgnitionSelector<ActiveSite> weightedLightningSites;
         public static List<ActiveSite> burningSites;
 
         public static int FutureClimateBaseYear;
@@ -211,13 +210,13 @@ namespace Landis.Extension.SocialClimateFire
 
             modelCore.UI.WriteLine("   Next, shuffle ignition sites...");
             // Get the active sites from the landscape and shuffle them 
-            // Sites are weighted for ignition in the Ether.WeightedSelector Shuffle method, based on the respective inputs maps.
+            // Sites are weighted for ignition by IgnitionSelector, based on the respective inputs maps.
             int numSites = 0;
-            weightedRxSites = PreShuffleEther(SiteVars.RxFireWeight, out numSites);
+            weightedRxSites = BuildIgnitionSelector(SiteVars.RxFireWeight, out numSites);
             int numRxSites = numSites;
-            weightedAccidentalSites = PreShuffleEther(SiteVars.AccidentalFireWeight, out numSites);
+            weightedAccidentalSites = BuildIgnitionSelector(SiteVars.AccidentalFireWeight, out numSites);
             int numAccidentalSites = numSites;
-            weightedLightningSites = PreShuffleEther(SiteVars.LightningFireWeight, out numSites);
+            weightedLightningSites = BuildIgnitionSelector(SiteVars.LightningFireWeight, out numSites);
             int numLightningSites = numSites;
 
             modelCore.UI.WriteLine("   Next, loop through each day to start fires...");
@@ -935,12 +934,10 @@ namespace Landis.Extension.SocialClimateFire
 
 
         //---------------------------------------------------------------------
-        // A helper function to shuffle a list of ActiveSties: Algorithm may be improved.
-        // Sites are weighted for ignition in the Shuffle method, based on the respective inputs maps.
-        // This function uses a fast open-source sort routine: 8/2019
-        private static WeightedSelector<ActiveSite> PreShuffleEther(ISiteVar<double> weightedSiteVar, out int numSites)
+        // Sites are weighted for ignition based on the respective input maps.
+        private static IgnitionSelector<ActiveSite> BuildIgnitionSelector(ISiteVar<double> weightedSiteVar, out int numSites)
         {
-            WeightedSelector<ActiveSite> wselector = new WeightedSelector<ActiveSite>(ModelCore);
+            IgnitionSelector<ActiveSite> wselector = new IgnitionSelector<ActiveSite>(ModelCore);
             numSites = 0;
             foreach (ActiveSite site in PlugIn.ModelCore.Landscape.ActiveSites)
                 if (weightedSiteVar[site] > 0.0)
