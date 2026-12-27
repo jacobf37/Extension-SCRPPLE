@@ -356,12 +356,21 @@ climate_day_complete$fuel_number[climate_day_complete$fuel_number >1.0]<-1.0
 
 
 
-U_b <- 5 # This changes based on fire severity. Combustion bounancy.
-### Caculating windspeed in direction of spread 
-relative_wd <- as.numeric(climate_day_complete$Winddir) - as.numeric(climate_day_complete$uphill_azi)
-### Calculating effective wind speed. 
-climate_day_complete$effective_wsv <- U_b * ((fix(climate_day_complete$WSPD)/U_b) ^ 2 + 2*(fix(climate_day_complete$WSPD)/U_b) *  
-                sin(fix(climate_day_complete$slope)) * cos(relative_wd) + (sin(fix(climate_day_complete$slope))^2)^0.5)
+### Effective wind speed, calculated as in the extension (corrected December 2026).
+source("../effective_wind_speed.R")
+### Gridmet wind is in m/s and gives the direction the wind blows FROM.
+wind_kmh <- fix(climate_day_complete$WSPD) * 3.6
+wind_to <- (fix(climate_day_complete$Winddir) + 180) %% 360
+### SAPPS_Slope.tif is in percent.
+climate_day_complete$slope_deg <- percent_to_degrees(fix(climate_day_complete$slope))
+### SAPPS_aspect.tif is not the uphill azimuth: compared with a DEM, it is the aspect measured
+### counterclockwise (360 - aspect). The uphill azimuth is aspect + 180. With a correct uphill
+### azimuth map, use its values directly.
+climate_day_complete$uphill_azi <- (180 - fix(climate_day_complete$uphill_azi)) %% 360
+### Fire intensity is not known from perimeters, so buoyancy is set to its middle value (25).
+### Repeat the fit with 10 and 50 to see how much this matters.
+climate_day_complete$effective_wsv <- effective_wind_speed(wind_kmh, wind_to,
+  climate_day_complete$slope_deg, climate_day_complete$uphill_azi, buoyancy = 25)
 
 head(climate_day_complete)
 ```
@@ -389,7 +398,9 @@ summary(Full_logit)
 AIC(Full_logit)
 ```
 
-Effective windspeed seems to have a suppressive effect, lets look at a model without it. 
+With effective wind speed calculated as in the extension and buoyancy 25, wind has no detectable effect in
+this example. Its coefficient depends on buoyancy: -0.012 at 10, 0.000 at 25 and 0.009 at 50. Lets look at a
+model without it.
 
 
 ```{r}

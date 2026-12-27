@@ -1,6 +1,10 @@
 R Notebook
 ================
 
+> **December 2026:** the effective wind speed calculation was corrected (see `../effective_wind_speed.R`).
+> The code and the full spread model below are updated. The notebook has not been re-knit, so the wind
+> speed plots and the daily area regression on wind still show the earlier calculation.
+
 ############## 
 
 This the code provides a simple example of how to use geomac shape files
@@ -446,30 +450,24 @@ climate_day_complete$fuel_number[climate_day_complete$fuel_number >1.0]<-1.0
 
 
 
-U_b <- 5 # This changes based on fire severity. Combustion bounancy.
-### Caculating windspeed in direction of spread 
-relative_wd <- as.numeric(climate_day_complete$Winddir) - as.numeric(climate_day_complete$uphill_azi)
-### Calculating effective wind speed. 
-climate_day_complete$effective_wsv <- U_b * ((fix(climate_day_complete$WSPD)/U_b) ^ 2 + 2*(fix(climate_day_complete$WSPD)/U_b) *  
-                sin(fix(climate_day_complete$slope)) * cos(relative_wd) + (sin(fix(climate_day_complete$slope))^2)^0.5)
+### Effective wind speed, calculated as in the extension (corrected December 2026).
+source("../effective_wind_speed.R")
+### Gridmet wind is in m/s and gives the direction the wind blows FROM.
+wind_kmh <- fix(climate_day_complete$WSPD) * 3.6
+wind_to <- (fix(climate_day_complete$Winddir) + 180) %% 360
+### SAPPS_Slope.tif is in percent.
+climate_day_complete$slope_deg <- percent_to_degrees(fix(climate_day_complete$slope))
+### SAPPS_aspect.tif is not the uphill azimuth: compared with a DEM, it is the aspect measured
+### counterclockwise (360 - aspect). The uphill azimuth is aspect + 180. With a correct uphill
+### azimuth map, use its values directly.
+climate_day_complete$uphill_azi <- (180 - fix(climate_day_complete$uphill_azi)) %% 360
+### Fire intensity is not known from perimeters, so buoyancy is set to its middle value (25).
+### Repeat the fit with 10 and 50 to see how much this matters.
+climate_day_complete$effective_wsv <- effective_wind_speed(wind_kmh, wind_to,
+  climate_day_complete$slope_deg, climate_day_complete$uphill_azi, buoyancy = 25)
 
 head(climate_day_complete)
 ```
-
-    ##    ID FireName       date wind_region fuel_number uphill_azi    slope   FWI
-    ## 9   1  BOTELER 2016-11-01           5      0.8860   232.2488 43.30616 25.47
-    ## 13  2  BOTELER 2016-11-01           5      1.0000   204.2328 23.99407 25.47
-    ## 21  3  BOTELER 2016-11-01           5      0.6965   123.2074 37.86884 25.47
-    ## 23  4  BOTELER 2016-11-01           5      0.7595   118.5899 39.93214 25.47
-    ## 26  5  BOTELER 2016-11-01           5      0.4940   245.8933 31.40399 25.47
-    ## 27  6  BOTELER 2016-11-01           5      0.5605   112.6909 42.11644 25.47
-    ##        WSPD  Winddir spread expansion effective_wsv
-    ## 9  4.255419 165.1072      0  197.1839      8.837817
-    ## 13 4.255419 165.1072      0  197.1839      7.050638
-    ## 21 4.255419 165.1072      1  197.1839      3.762459
-    ## 23 4.255419 165.1072      1  197.1839      2.050219
-    ## 26 4.255419 165.1072      1  197.1839      3.617881
-    ## 27 4.255419 165.1072      1  197.1839     12.868410
 
 ``` r
 ### Looking at variable response. 
@@ -524,34 +522,29 @@ summary(Full_logit)
     ## glm(formula = spread ~ fix(FWI) + fix(effective_wsv) + fix(fuel_number), 
     ##     family = "binomial", data = spread_vars_short)
     ## 
-    ## Deviance Residuals: 
-    ##    Min      1Q  Median      3Q     Max  
-    ## -1.687  -1.183   0.949   1.142   1.512  
-    ## 
     ## Coefficients:
-    ##                     Estimate Std. Error z value Pr(>|z|)    
-    ## (Intercept)        -1.315036   0.111668 -11.776  < 2e-16 ***
-    ## fix(FWI)            0.038531   0.003466  11.118  < 2e-16 ***
-    ## fix(effective_wsv) -0.011289   0.003720  -3.035  0.00241 ** 
-    ## fix(fuel_number)    0.583197   0.100051   5.829 5.58e-09 ***
+    ##                      Estimate Std. Error z value Pr(>|z|)    
+    ## (Intercept)        -1.2945519  0.1116328 -11.597  < 2e-16 ***
+    ## fix(FWI)            0.0343230  0.0038112   9.006  < 2e-16 ***
+    ## fix(effective_wsv)  0.0001101  0.0031291   0.035    0.972    
+    ## fix(fuel_number)    0.5923324  0.0999697   5.925 3.12e-09 ***
     ## ---
     ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
     ## 
     ## (Dispersion parameter for binomial family taken to be 1)
     ## 
     ##     Null deviance: 16582  on 11972  degrees of freedom
-    ## Residual deviance: 16401  on 11969  degrees of freedom
-    ## AIC: 16409
+    ## Residual deviance: 16410  on 11969  degrees of freedom
+    ## AIC: 16418
     ## 
     ## Number of Fisher Scoring iterations: 4
+    ## 
+    ## 
+    ## AIC(Full_logit)
+    ## [1] 16417.81
 
-``` r
-AIC(Full_logit)
-```
-
-    ## [1] 16408.62
-
-Effective windspeed seems to have a suppressive effect, lets look at a
+With effective wind speed calculated as in the extension and buoyancy 25, wind has no detectable effect in
+this example. Its coefficient depends on buoyancy: -0.012 at 10, 0.000 at 25 and 0.009 at 50. Lets look at a
 model without it.
 
 ``` r

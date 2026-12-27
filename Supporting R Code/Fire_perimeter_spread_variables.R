@@ -264,14 +264,12 @@ spread.vars.short <- cbind.data.frame(spread.vars.short[,1:2], rel.finefuels, sp
 ##Converting wind speed to effective wind speed based on slope and uphill slope azimuth
 ##These conversions are based off Nelson 2002
 
-# Windspeed <- 5
-U.b <- 5 #mystery value of 'combustion bouyancy'. This changes based on fire severity. Check out GItHub and how its coded in SCRAPPLE itself
-# relative.wd <-  wind.direction - upslope.azi
-relative.wd <- spread.vars.short$fire_azimuth - spread.vars.short$uphill_azi
-
-
-effective.wsv <- U.b * ((spread.vars.short$Windspeed/U.b) ^ 2 + 2*(spread.vars.short$Windspeed/U.b) *  
-                sin(spread.vars.short$slope) * cos(relative.wd) + (sin(spread.vars.short$slope)^2)^0.5)
+# Corrected December 2026: calculated as in the extension. The slope map must be in degrees.
+source("effective_wind_speed.R")
+# Wind speed is in m/s; the extension uses km/h. The azimuth of fire spread is the proxy for the
+# direction the wind blows toward. Buoyancy 25 is the middle value: compare with 10 and 50.
+effective.wsv <- effective_wind_speed(spread.vars.short$Windspeed * 3.6, spread.vars.short$fire_azimuth,
+                                      spread.vars.short$slope, spread.vars.short$uphill_azi, buoyancy = 25)
 
 spread.vars.short <- cbind(spread.vars.short, effective.wsv)
 
@@ -280,7 +278,7 @@ spread.vars.short <- cbind(spread.vars.short, effective.wsv)
 spread.vars.success <- as.data.frame(spread.vars.short[spread.vars.short$spread ==1,])
 
 
-plot(spread.vars.success$effective.wsv, (spread.vars.success$expansion/2.46), xlab="Average daily wind speed velocity (m/s)", ylab="Area expansion (ha)",
+plot(spread.vars.success$effective.wsv, (spread.vars.success$expansion/2.46), xlab="Effective wind speed (km/h)", ylab="Area expansion (ha)",
      main = "Daily wind speed velocity and fire area spread")
 
 expansion.lm <- glm((expansion/2.46) ~ FWI + effective.wsv, data = spread.vars.success)
