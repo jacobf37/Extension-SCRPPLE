@@ -71,6 +71,7 @@ namespace Landis.Extension.SocialClimateFire
         private double siteWindSpeed = 0;
         private double siteFireWeatherIndex = 0;
         private double siteEffectiveWindSpeed = 0;
+        private double severityDeviate = 0;  // the part of the random dNBR draw shared by the whole fire
 
 
         //---------------------------------------------------------------------
@@ -142,6 +143,8 @@ namespace Landis.Extension.SocialClimateFire
 
             FireEvent fireEvent = new FireEvent(initiationSite, day, ignitionType);
             fireEvent.maxRxSites = maxRxSites;
+            if (SeverityDraw.Enabled)
+                fireEvent.severityDeviate = SeverityDraw.Normal();
             PlugIn.EventID++;
 
             ActiveSite[] initialSites = new ActiveSite[2];
@@ -407,6 +410,10 @@ namespace Landis.Extension.SocialClimateFire
                 siteMortality = Math.Pow(Math.Max(linearPredictor, .0005), -1.0);
 
             siteMortality = Math.Max(siteMortality, 0.0);  // In the long-run, this shouldn't be necessary.  But useful for testing.
+
+            //  Optional: a random draw around the predicted mean, before all uses of the dNBR.
+            if (SeverityDraw.Enabled)
+                siteMortality = Math.Min(SeverityDraw.Draw(site, siteMortality, this.severityDeviate), 2000);
 
             //  Optional: the intensity limit of prescribed fires also limits their tree mortality.
             if (this.IgnitionType == IgnitionType.Rx && PlugIn.Parameters.RxLimitMortality)

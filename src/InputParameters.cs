@@ -45,6 +45,9 @@ namespace Landis.Extension.SocialClimateFire
         string SiteMortalityLink { get; set; }
         double SiteMortalityB7 { get; set; }
         double SiteMortalityB8 { get; set; }
+        double SiteMortalityGammaShape { get; set; }
+        double SiteMortalityFireShare { get; set; }
+        double SiteMortalityPatchRange { get; set; }
         List<IDynamicIgnitionMap> DynamicRxIgnitionMaps { get; }
         List<IDynamicIgnitionMap> DynamicLightningIgnitionMaps { get; }
         List<IDynamicIgnitionMap> DynamicAccidentalIgnitionMaps { get; }
@@ -470,6 +473,12 @@ namespace Landis.Extension.SocialClimateFire
         public double SiteMortalityB7 { get; set; } = 0.0;
         /// <summary>Site mortality coefficient for the coarse fuel fraction.</summary>
         public double SiteMortalityB8 { get; set; } = 0.0;
+        /// <summary>Shape of the Gamma distribution dNBR is drawn from; 0 = no draw, dNBR is the predicted mean.</summary>
+        public double SiteMortalityGammaShape { get; set; } = 0.0;
+        /// <summary>Share (0-1) of the variation of the draw that a whole fire has in common.</summary>
+        public double SiteMortalityFireShare { get; set; } = 0.0;
+        /// <summary>Range (m) of the correlation of the draw between nearby sites of a fire; 0 = independent.</summary>
+        public double SiteMortalityPatchRange { get; set; } = 0.0;
 
         //---------------------------------------------------------------------
         public double MaxFineFuels

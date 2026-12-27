@@ -59,6 +59,10 @@ SiteMortalityB5 -0.002
 SiteMortalityB6 -0.0000001
 SiteMortalityB7 -0.00001
 SiteMortalityB8 -0.002
+>> Optional: random variation of dNBR around the predicted mean. Without SiteMortalityGammaShape, dNBR is the mean.
+>> SiteMortalityGammaShape 2.56 << Shape (> 0) of the Gamma distribution dNBR is drawn from.
+>> SiteMortalityFireShare 0.18 << Share (0-1) of the variation that a whole fire has in common. Default 0. Requires the shape.
+>> SiteMortalityPatchRange 720 << Range (m, >= 0) of the correlation between nearby sites of a fire. Default 0, independent. Requires the shape.
 
 CohortMortalityB0 -0.703
 CohortMortalityB1 -0.9908

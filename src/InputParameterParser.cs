@@ -536,6 +536,35 @@ namespace Landis.Extension.SocialClimateFire
             if (ReadOptionalVar(sm8))
                 parameters.SiteMortalityB8 = sm8.Value;
 
+            //  Optional random variation of dNBR around the predicted mean.
+            InputVar<double> gammaShape = new InputVar<double>("SiteMortalityGammaShape");
+            if (ReadOptionalVar(gammaShape))
+            {
+                if (gammaShape.Value <= 0)
+                    throw new InputValueException(gammaShape.Value.String, "SiteMortalityGammaShape must be > 0");
+                parameters.SiteMortalityGammaShape = gammaShape.Value;
+            }
+
+            InputVar<double> fireShare = new InputVar<double>("SiteMortalityFireShare");
+            if (ReadOptionalVar(fireShare))
+            {
+                if (parameters.SiteMortalityGammaShape <= 0)
+                    throw new InputValueException(fireShare.Value.String, "SiteMortalityFireShare requires SiteMortalityGammaShape before it");
+                if (fireShare.Value < 0 || fireShare.Value > 1)
+                    throw new InputValueException(fireShare.Value.String, "SiteMortalityFireShare must be between 0 and 1");
+                parameters.SiteMortalityFireShare = fireShare.Value;
+            }
+
+            InputVar<double> patchRange = new InputVar<double>("SiteMortalityPatchRange");
+            if (ReadOptionalVar(patchRange))
+            {
+                if (parameters.SiteMortalityGammaShape <= 0)
+                    throw new InputValueException(patchRange.Value.String, "SiteMortalityPatchRange requires SiteMortalityGammaShape before it");
+                if (patchRange.Value < 0)
+                    throw new InputValueException(patchRange.Value.String, "SiteMortalityPatchRange must be >= 0");
+                parameters.SiteMortalityPatchRange = patchRange.Value;
+            }
+
             if ((parameters.SiteMortalityB8 != 0.0 || parameters.SpreadProbabilityB4 != 0.0) && parameters.MaxCoarseFuels <= 0)
                 throw new InputValueException("SiteMortalityB8", "MaximumCoarseFuels is required when SiteMortalityB8 or SpreadProbabilityB4 is not zero");
 
