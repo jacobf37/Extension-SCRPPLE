@@ -1,5 +1,6 @@
 //  Optional random variation of dNBR around the mean predicted by the site mortality model.
 using System;
+using System.Collections.Generic;
 using Landis.SpatialModeling;
 
 namespace Landis.Extension.SocialClimateFire
@@ -15,8 +16,8 @@ namespace Landis.Extension.SocialClimateFire
     public static class SeverityDraw
     {
         private static ISiteVar<double> deviate;  // the site part of the draw, of this year's fires
-        private static readonly int[] rowStep = { -1, 1, 0, 0, -1, -1, 1, 1 };
-        private static readonly int[] colStep = { 0, 0, -1, 1, -1, 1, -1, 1 };
+        private static readonly List<int> rowStep = new List<int> { -1, 1, 0, 0, -1, -1, 1, 1 };
+        private static readonly List<int> colStep = new List<int> { 0, 0, -1, 1, -1, 1, -1, 1 };
 
         public static bool Enabled { get { return PlugIn.Parameters.SiteMortalityGammaShape > 0; } }
 
@@ -44,20 +45,32 @@ namespace Landis.Extension.SocialClimateFire
         //---------------------------------------------------------------------
         /// <summary>
         /// A standard normal number for the site, given those of its neighbors that already burned in
-        /// this fire (simple kriging on up to 8 neighbors).
+        /// this fire (simple kriging on up to 8 neighbors).  Where holes in a fire are filled
+        /// (BurningSitesThreshold), the burned sites around a hole may have been drawn independently of
+        /// each other, so all burned sites up to 3 cells away are used: 8 neighbors give too little variance.
         /// </summary>
         private static double SiteDeviate(ActiveSite site)
         {
             if (deviate == null)
+            {
                 deviate = PlugIn.ModelCore.Landscape.NewSiteVar<double>();
+                if (PlugIn.Parameters.BurningSitesThreshold > 0)
+                    for (int row = -3; row <= 3; row++)
+                        for (int col = -3; col <= 3; col++)
+                            if (Math.Abs(row) > 1 || Math.Abs(col) > 1)
+                            {
+                                rowStep.Add(row);
+                                colStep.Add(col);
+                            }
+            }
             double range = PlugIn.Parameters.SiteMortalityPatchRange / PlugIn.ModelCore.CellLength;
             double expected = 0.0, explained = 0.0;
             if (range > 0)
             {
-                double[] value = new double[8];
-                int[] k = new int[8];
+                double[] value = new double[rowStep.Count];
+                int[] k = new int[rowStep.Count];
                 int n = 0;
-                for (int i = 0; i < 8; i++)
+                for (int i = 0; i < rowStep.Count; i++)
                 {
                     Site neighbor = site.GetNeighbor(new RelativeLocation(rowStep[i], colStep[i]));
                     //  A site gets its event ID at the end of its severity calculation.

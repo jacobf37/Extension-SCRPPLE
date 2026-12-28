@@ -243,8 +243,7 @@ namespace Landis.Extension.SocialClimateFire
                 {
                     sourceSite = targetSite;  // the target becomes the source
                     List<ActiveSite> neighborsCardinal = Get4CardinalActiveNeighbors(targetSite);
-                    List<ActiveSite> allNeighbors = GetAllNeighbors(sourceSite, false);
-                    PlugIn.burningSites.Add(sourceSite);
+                    PlugIn.burningSites[sourceSite] = true;
                     //neighbors.RemoveAll(neighbor => SiteVars.Disturbed[neighbor]);
 
                     foreach (ActiveSite neighborSite in neighborsCardinal)
@@ -255,7 +254,7 @@ namespace Landis.Extension.SocialClimateFire
                             ActiveSite[] spread = new ActiveSite[] { neighborSite, sourceSite };
                             fireSites.Add(spread);
                             this.TotalSitesSpread++;
-                            PlugIn.burningSites.Add(neighborSite);
+                            PlugIn.burningSites[neighborSite] = true;
                         }
                     }
                     List<ActiveSite> neighborsDiagonal = Get4DiagonalNeighbors(targetSite);
@@ -268,7 +267,7 @@ namespace Landis.Extension.SocialClimateFire
                             ActiveSite[] spread = new ActiveSite[] { neighborSite, sourceSite };
                             fireSites.Add(spread);
                             this.TotalSitesSpread++;
-                            PlugIn.burningSites.Add(neighborSite);
+                            PlugIn.burningSites[neighborSite] = true;
                         }
                     }
 
@@ -276,14 +275,16 @@ namespace Landis.Extension.SocialClimateFire
 
                     if (this.BurningSitesThreshold > 0)
                     {
-                        foreach (var neighborSite in allNeighbors)
+                        List<ActiveSite> allNeighbors = GetAllNeighbors(sourceSite, false);
+                        Shuffle(allNeighbors);
+                        foreach (ActiveSite neighborSite in allNeighbors)
                         {
-                            if (!PlugIn.burningSites.Contains(neighborSite) && BurningNeighborsSpread(neighborSite, PlugIn.burningSites))
+                            if (!PlugIn.burningSites[neighborSite] && BurningNeighborsSpread(neighborSite))
                             {
                                 ActiveSite[] spread = new ActiveSite[] { neighborSite, sourceSite };
                                 fireSites.Add(spread);
                                 this.TotalSitesSpread++;
-                                PlugIn.burningSites.Add(neighborSite);
+                                PlugIn.burningSites[neighborSite] = true;
                             }
                         }
                     }
@@ -295,31 +296,38 @@ namespace Landis.Extension.SocialClimateFire
 
         }
 
-        private List<ActiveSite> GetAllNeighbors(ActiveSite sourceSite, bool ignoreDisturbed)
+        private static List<ActiveSite> GetAllNeighbors(ActiveSite sourceSite, bool ignoreDisturbed)
         {
             List<ActiveSite> allNeighbors = Get4CardinalActiveNeighbors(sourceSite, ignoreDisturbed);
             allNeighbors.AddRange(Get4DiagonalNeighbors(sourceSite, ignoreDisturbed));
+            return allNeighbors;
+        }
 
-            // randomize the neighbors
-            return allNeighbors = allNeighbors.OrderBy(_ => new Random().Next()).ToList();
+        // Shuffles the list with the model's own random numbers, so that a run can be repeated with its seed.
+        private static void Shuffle(List<ActiveSite> sites)
+        {
+            for (int i = sites.Count - 1; i > 0; i--)
+            {
+                int j = Math.Min((int)(PlugIn.ModelCore.GenerateUniform() * (i + 1)), i);
+                ActiveSite site = sites[i];
+                sites[i] = sites[j];
+                sites[j] = site;
+            }
         }
 
         // This function burns sites within the burn perimeter for which more than a user-determined number
         // of neighbors have also burned.  Added 2026.
-        private bool BurningNeighborsSpread(ActiveSite neighborSite, List<ActiveSite> burningSites)
+        private bool BurningNeighborsSpread(ActiveSite neighborSite)
         {
             int burningNeighbors = 0;
-            List<ActiveSite> neighbors = GetAllNeighbors(neighborSite, false);
-            foreach (var site in neighbors)
+            foreach (ActiveSite site in GetAllNeighbors(neighborSite, false))
             {
-                if (burningSites.Contains(site))
-                {
+                if (PlugIn.burningSites[site])
                     burningNeighbors++;
-                }
                 if (burningNeighbors >= this.BurningSitesThreshold)
                 {
                     this.MeanSpreadProbability += 1.0;  // Because this spread is being 'forced', assign a spread probability of 1.0
-                    SiteVars.SpreadProbability[site] = 1.0;
+                    SiteVars.SpreadProbability[neighborSite] = 1.0;
                     return true;
                 }
             }

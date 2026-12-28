@@ -29,7 +29,7 @@ namespace Landis.Extension.SocialClimateFire
         public IgnitionSelector<ActiveSite> weightedRxSites;
         public IgnitionSelector<ActiveSite> weightedAccidentalSites;
         public IgnitionSelector<ActiveSite> weightedLightningSites;
-        public static List<ActiveSite> burningSites;
+        public static ISiteVar<bool> burningSites;  // sites burned or about to burn in this year's fires
 
         public static int FutureClimateBaseYear;
         public static Dictionary<int, int> sitesPerClimateRegion;
@@ -134,7 +134,7 @@ namespace Landis.Extension.SocialClimateFire
             }
 
             SiteVars.TimeOfLastFire.ActiveSiteValues = -999;  // default value to distinguish from recent fires.
-            burningSites = new List<ActiveSite>();
+            burningSites = modelCore.Landscape.NewSiteVar<bool>();
         }
 
         //---------------------------------------------------------------------
@@ -144,7 +144,7 @@ namespace Landis.Extension.SocialClimateFire
         ///</summary>
         public override void Run()
         {
-            burningSites.Clear();
+            burningSites.ActiveSiteValues = false;
             if (PlugIn.ModelCore.CurrentTime > 0)
                 SiteVars.InitializeDisturbances();
 
